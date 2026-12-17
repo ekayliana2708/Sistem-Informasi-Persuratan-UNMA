@@ -21,7 +21,7 @@
 
 $login_action   = $login_action   ?? 'proses_login.php';
 $login_title    = $login_title    ?? 'UNIVERSITAS MAJALENGKA';
-$login_subtitle = $login_subtitle ?? 'Login Admin';
+$login_subtitle = $login_subtitle ?? 'Sistem Informasi Persuratan';
 $login_logo     = $login_logo     ?? 'assets/img/logo-unma.png';
 
 // Ambil pesan error dari session (jika ada), lalu hapus agar tidak muncul lagi

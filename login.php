@@ -1,9 +1,9 @@
 <?php
 session_start();
 
-// Jika sudah login, langsung arahkan ke dashboard admin
-if (isset($_SESSION['admin_id'])) {
-    header('Location: admin/dashboard.php');
+// Jika sudah login, langsung arahkan ke beranda
+if (isset($_SESSION['user_id'])) {
+    header('Location: beranda.php');
     exit;
 }
 
