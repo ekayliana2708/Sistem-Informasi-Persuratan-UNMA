@@ -35,7 +35,7 @@ if ($username === '' || $password === '') {
     failLogin('Username dan kata sandi wajib diisi.');
 }
 
-require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/koneksi.php';
 
 try {
     $pdo = getDbConnection();

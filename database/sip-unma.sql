@@ -35,8 +35,8 @@ CREATE TABLE `tbl_user` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `tbl_user` (`id_user`, `username`, `email`, `password`, `nama`, `nip`, `jabatan_unit`, `role`, `is_active`) VALUES
-(1, 'admin', 'admin.tu@unma.ac.id', '$2y$10$examplehashadmin00000000000000000000000000000000000000', 'Administrator TU', '102222373', 'Bagian Tata Usaha', 'admin', 1),
-(2, 'petugas', 'petugas.tu@unma.ac.id', '$2y$10$examplehashpetugas0000000000000000000000000000000000', 'Petugas Persuratan', '2303498942', 'Bagian Tata Usaha', 'petugas', 1);
+(1, 'admin', 'admin.tu@unma.ac.id', '$2y$10$cojAla7JU1rhkp/T5Un86.EfVOqOGk8nnB0bfVpXCKlJq3pw69eRK', 'Administrator TU', '102222373', 'Bagian Tata Usaha', 'admin', 1),
+(2, 'petugas', 'petugas.tu@unma.ac.id', '$2y$10$qhPH24IRBhZ9j0IJK/vLROB.etbzupAWHM.ndkPx7dKz5H3TjdqHi', 'Petugas Persuratan', '2303498942', 'Bagian Tata Usaha', 'petugas', 1);
 
 -- --------------------------------------------------------
 -- 2. Tabel Master Klasifikasi Surat (`tbl_klasifikasi`)
