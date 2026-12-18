@@ -68,6 +68,7 @@ $_SESSION['username']     = $user['username'];
 $_SESSION['nama']         = $user['nama'];
 $_SESSION['role']         = $user['role'];
 $_SESSION['jabatan_unit'] = $user['jabatan_unit'] ?? '';
+$_SESSION['flash_login']  = true;
 
 header('Location: beranda.php');
 exit;
