@@ -12,8 +12,10 @@ $menu = [
     ['agenda',      'buku-agenda.php',     'menu_book',             'Buku Agenda'],
     ['rekap',       'rekap-surat.php',     'summarize',             'Rekap Surat'],
     ['klasifikasi', 'klasifikasi.php',     'category',              'Klasifikasi'],
-    ['pengaturan',  'pengaturan.php',      'settings',              'Pengaturan'],
 ];
+if (($_SESSION['role'] ?? '') === 'admin') {
+    $menu[] = ['pengaturan', 'pengaturan.php', 'settings', 'Pengaturan'];
+}
 ?>
 <aside class="sidebar">
   <div class="sidebar__top">
