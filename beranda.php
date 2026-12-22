@@ -2,14 +2,6 @@
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
 
-function e(string $s): string
-{
-    return htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
-}
-
-$user      = currentUser();
-$nama      = $user['nama'];
-$jabatan   = $user['jabatan_unit'];
 $namaDepan = trim(explode(',', $nama)[0]); // tanpa gelar
 
 // Pop-up "Login Berhasil" hanya muncul sekali setelah login

@@ -42,8 +42,23 @@ function requireRole(string ...$roles): void
     }
 }
 
+/**
+ * Helper escape output HTML untuk mencegah XSS.
+ */
+if (!function_exists('e')) {
+    function e(string $s): string
+    {
+        return htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+    }
+}
+
 // Wajib login untuk setiap halaman yang meng-include file ini
 if (!isLoggedIn()) {
     header('Location: login.php');
     exit;
 }
+
+// Data pengguna aktif yang tersedia untuk seluruh halaman portal dan sidebar
+$user    = currentUser();
+$nama    = $user['nama'];
+$jabatan = $user['jabatan_unit'];
