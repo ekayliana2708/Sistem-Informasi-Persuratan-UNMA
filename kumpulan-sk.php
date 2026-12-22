@@ -53,9 +53,10 @@ $menuAktif = 'sk';
         <div class="toolbar">
           <!-- Filter Kategori SK -->
           <div role="tablist" aria-label="Kategori Surat Keputusan" class="tabs-wrap">
-
-
-
+            <button type="button" role="tab" aria-selected="true" data-sk-filter="semua" class="tab-compact-active">Semua</button>
+            <button type="button" role="tab" aria-selected="false" data-sk-filter="rektor" class="tab-compact">SK Rektor</button>
+            <button type="button" role="tab" aria-selected="false" data-sk-filter="dekan" class="tab-compact">SK Dekan</button>
+            <button type="button" role="tab" aria-selected="false" data-sk-filter="panitia" class="tab-compact">SK Panitia</button>
           </div>
 
           <!-- Pencarian & Tombol Tambah SK -->
