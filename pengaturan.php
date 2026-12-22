@@ -2,8 +2,146 @@
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
 requireRole('admin');
+require __DIR__ . '/config/koneksi.php';
+require __DIR__ . '/includes/surat_helper.php';
 
 $menuAktif = 'pengaturan';
+$pdo       = getDbConnection();
+$csrfToken = suratCsrfToken();
+$adminId   = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+
+// Proses POST: tambah, edit, hapus pengguna
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $aksi = (string) ($_POST['aksi'] ?? '');
+
+    if (!suratVerifyCsrf($_POST['csrf_token'] ?? null)) {
+        $_SESSION['flash_peng_error'] = 'Sesi formulir tidak valid. Silakan muat ulang halaman.';
+    } elseif ($aksi === 'hapus_user') {
+        $idRaw  = (string) ($_POST['id_user'] ?? '');
+        $idUser = ctype_digit($idRaw) ? (int) $idRaw : 0;
+
+        if ($idUser === $adminId) {
+            $_SESSION['flash_peng_error'] = 'Tidak dapat menghapus akun yang sedang digunakan.';
+        } elseif ($idUser > 0) {
+            $stmtGet = $pdo->prepare('SELECT username FROM tbl_user WHERE id_user = ? LIMIT 1');
+            $stmtGet->execute([$idUser]);
+            $row = $stmtGet->fetch();
+
+            if ($row) {
+                $pdo->prepare('DELETE FROM tbl_user WHERE id_user = ?')->execute([$idUser]);
+                suratCatatLog($pdo, 'backup_restore', $idUser, 'delete_user', null, 'Menghapus pengguna ' . $row['username'], $adminId);
+                $_SESSION['flash_peng'] = 'Pengguna berhasil dihapus.';
+            }
+        }
+    } elseif ($aksi === 'tambah_user' || $aksi === 'edit_user') {
+        $idRaw    = (string) ($_POST['id_user'] ?? '');
+        $idUser   = ctype_digit($idRaw) ? (int) $idRaw : 0;
+        $username = trim((string) ($_POST['username'] ?? ''));
+        $namaU    = trim((string) ($_POST['nama'] ?? ''));
+        $nip      = trim((string) ($_POST['nip'] ?? ''));
+        $email    = trim((string) ($_POST['email'] ?? ''));
+        $telepon  = trim((string) ($_POST['telepon'] ?? ''));
+        $jabatanU = trim((string) ($_POST['jabatan_unit'] ?? ''));
+        $role     = (($_POST['role'] ?? 'petugas') === 'admin') ? 'admin' : 'petugas';
+        $isActive = isset($_POST['is_active']) ? 1 : 0;
+        $password = (string) ($_POST['password'] ?? '');
+
+        if ($username === '' || $namaU === '') {
+            $_SESSION['flash_peng_error'] = 'Username dan Nama lengkap wajib diisi.';
+        } elseif ($aksi === 'tambah_user' && strlen($password) < 6) {
+            $_SESSION['flash_peng_error'] = 'Kata sandi pengguna baru minimal 6 karakter.';
+        } else {
+            try {
+                if ($aksi === 'tambah_user') {
+                    $hash = password_hash($password, PASSWORD_DEFAULT);
+                    $stmt = $pdo->prepare(
+                        'INSERT INTO tbl_user (username, email, password, nama, nip, telepon, jabatan_unit, role, is_active)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    );
+                    $stmt->execute([
+                        $username,
+                        $email !== '' ? $email : null,
+                        $hash,
+                        $namaU,
+                        $nip !== '' ? $nip : null,
+                        $telepon !== '' ? $telepon : null,
+                        $jabatanU !== '' ? $jabatanU : null,
+                        $role,
+                        $isActive,
+                    ]);
+                    $_SESSION['flash_peng'] = 'Pengguna baru berhasil ditambahkan.';
+                } else {
+                    if ($password !== '') {
+                        $hash = password_hash($password, PASSWORD_DEFAULT);
+                        $stmt = $pdo->prepare(
+                            'UPDATE tbl_user
+                             SET username = ?, email = ?, password = ?, nama = ?, nip = ?, telepon = ?, jabatan_unit = ?, role = ?, is_active = ?
+                             WHERE id_user = ?'
+                        );
+                        $stmt->execute([
+                            $username,
+                            $email !== '' ? $email : null,
+                            $hash,
+                            $namaU,
+                            $nip !== '' ? $nip : null,
+                            $telepon !== '' ? $telepon : null,
+                            $jabatanU !== '' ? $jabatanU : null,
+                            $role,
+                            $isActive,
+                            $idUser,
+                        ]);
+                    } else {
+                        $stmt = $pdo->prepare(
+                            'UPDATE tbl_user
+                             SET username = ?, email = ?, nama = ?, nip = ?, telepon = ?, jabatan_unit = ?, role = ?, is_active = ?
+                             WHERE id_user = ?'
+                        );
+                        $stmt->execute([
+                            $username,
+                            $email !== '' ? $email : null,
+                            $namaU,
+                            $nip !== '' ? $nip : null,
+                            $telepon !== '' ? $telepon : null,
+                            $jabatanU !== '' ? $jabatanU : null,
+                            $role,
+                            $isActive,
+                            $idUser,
+                        ]);
+                    }
+                    $_SESSION['flash_peng'] = 'Data pengguna berhasil diperbarui.';
+                }
+            } catch (PDOException $e) {
+                $_SESSION['flash_peng_error'] = 'Username sudah digunakan atau data tidak valid.';
+            }
+        }
+    }
+
+    header('Location: pengaturan.php');
+    exit;
+}
+
+// Flash messages
+$flashSukses = $_SESSION['flash_peng'] ?? null;
+$flashError  = $_SESSION['flash_peng_error'] ?? null;
+unset($_SESSION['flash_peng'], $_SESSION['flash_peng_error']);
+
+// Mode edit
+$editUser = null;
+if (isset($_GET['edit']) && ctype_digit((string) $_GET['edit'])) {
+    $stmtEdit = $pdo->prepare(
+        'SELECT id_user, username, email, nama, nip, telepon, jabatan_unit, role, is_active
+         FROM tbl_user WHERE id_user = ? LIMIT 1'
+    );
+    $stmtEdit->execute([(int) $_GET['edit']]);
+    $editUser = $stmtEdit->fetch() ?: null;
+}
+
+// Daftar pengguna dari database
+$daftarUsers = $pdo->query(
+    'SELECT id_user, username, email, nama, nip, telepon, jabatan_unit, role, is_active
+     FROM tbl_user
+     ORDER BY id_user ASC'
+)->fetchAll();
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -29,10 +167,10 @@ $menuAktif = 'pengaturan';
       <header class="page-header">
         <div class="stack-xs">
           <h1 class="page-title">
-            Pengaturan
+            Pengaturan Sistem
           </h1>
           <p class="page-desc">
-            Pengelolaan akun pengguna, pencadangan basis data, dan pemulihan sistem Tata Persuratan.
+            Manajemen akun pengguna, hak akses peran, serta pencadangan dan pemulihan basis data.
           </p>
         </div>
 
@@ -48,8 +186,19 @@ $menuAktif = 'pengaturan';
         </div>
       </header>
 
+      <?php if ($flashSukses !== null): ?>
+        <div role="status" style="margin-bottom:16px;padding:12px 14px;border-radius:10px;background:#dcfce7;color:#166534;font-size:14px;">
+          <?= e($flashSukses) ?>
+        </div>
+      <?php endif; ?>
+      <?php if ($flashError !== null): ?>
+        <div role="alert" style="margin-bottom:16px;padding:12px 14px;border-radius:10px;background:#fee2e2;color:#991b1b;font-size:14px;">
+          <?= e($flashError) ?>
+        </div>
+      <?php endif; ?>
+
       <!-- Tab Pengaturan -->
-      <div role="tablist" aria-label="Menu Pengaturan Sistem" class="settings-tabs">
+      <div role="tablist" aria-label="Menu Pengaturan" class="settings-tabs">
         <button id="tab-pengguna"
                 role="tab"
                 type="button"
@@ -87,6 +236,81 @@ $menuAktif = 'pengaturan';
 
       <!-- Panel 1: Manajemen Pengguna -->
       <section id="panel-pengguna" role="tabpanel" aria-labelledby="tab-pengguna" class="panel">
+        <!-- Form Tambah / Edit Pengguna -->
+        <div id="user-form-panel" class="form-panel<?= $editUser ? '' : ' hidden' ?>" style="margin-bottom:20px;">
+          <form action="pengaturan.php" method="POST" class="form-lg">
+            <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+            <input type="hidden" name="aksi" value="<?= $editUser ? 'edit_user' : 'tambah_user' ?>">
+            <?php if ($editUser): ?>
+              <input type="hidden" name="id_user" value="<?= (int) $editUser['id_user'] ?>">
+            <?php endif; ?>
+
+            <h3 class="section-title"><?= $editUser ? 'Edit Pengguna' : 'Tambah Pengguna Baru' ?></h3>
+
+            <div class="form-grid-md">
+              <div class="stack-xs">
+                <label for="u-username" class="field-label">Username</label>
+                <input id="u-username" name="username" type="text" value="<?= e((string) ($editUser['username'] ?? '')) ?>" required class="field-input-mono">
+              </div>
+
+              <div class="stack-xs">
+                <label for="u-nama" class="field-label">Nama Lengkap</label>
+                <input id="u-nama" name="nama" type="text" value="<?= e((string) ($editUser['nama'] ?? '')) ?>" required class="field-input">
+              </div>
+
+              <div class="stack-xs">
+                <label for="u-nip" class="field-label">NIP / ID Pegawai</label>
+                <input id="u-nip" name="nip" type="text" value="<?= e((string) ($editUser['nip'] ?? '')) ?>" class="field-input-mono">
+              </div>
+
+              <div class="stack-xs">
+                <label for="u-email" class="field-label">Email</label>
+                <input id="u-email" name="email" type="email" value="<?= e((string) ($editUser['email'] ?? '')) ?>" class="field-input">
+              </div>
+
+              <div class="stack-xs">
+                <label for="u-telepon" class="field-label">Telepon</label>
+                <input id="u-telepon" name="telepon" type="text" value="<?= e((string) ($editUser['telepon'] ?? '')) ?>" class="field-input">
+              </div>
+
+              <div class="stack-xs">
+                <label for="u-jabatan" class="field-label">Jabatan / Unit</label>
+                <input id="u-jabatan" name="jabatan_unit" type="text" value="<?= e((string) ($editUser['jabatan_unit'] ?? '')) ?>" class="field-input">
+              </div>
+
+              <div class="stack-xs">
+                <label for="u-role" class="field-label">Peran (Role)</label>
+                <select id="u-role" name="role" class="field-select">
+                  <option value="petugas"<?= (($editUser['role'] ?? 'petugas') === 'petugas') ? ' selected' : '' ?>>Petugas</option>
+                  <option value="admin"<?= (($editUser['role'] ?? '') === 'admin') ? ' selected' : '' ?>>Admin</option>
+                </select>
+              </div>
+
+              <div class="stack-xs">
+                <label for="u-password" class="field-label">Kata Sandi<?= $editUser ? ' (kosongkan jika tidak diganti)' : '' ?></label>
+                <input id="u-password" name="password" type="password"<?= $editUser ? '' : ' required' ?> class="field-input">
+              </div>
+            </div>
+
+            <label class="inline-row" style="gap:8px;font-size:14px;">
+              <input type="checkbox" name="is_active" value="1"<?= (!isset($editUser) || (int) $editUser['is_active'] === 1) ? ' checked' : '' ?>>
+              <span>Akun aktif</span>
+            </label>
+
+            <div class="form-footer">
+              <?php if ($editUser): ?>
+                <a href="pengaturan.php" class="btn-cancel"><span>Batal</span></a>
+              <?php else: ?>
+                <button type="button" id="btn-batal-user" class="btn-cancel"><span>Batal</span></button>
+              <?php endif; ?>
+              <button type="submit" class="btn-submit">
+                <span class="material-symbols-outlined icon-md" aria-hidden="true">save</span>
+                <span><?= $editUser ? 'Simpan Perubahan' : 'Simpan Pengguna' ?></span>
+              </button>
+            </div>
+          </form>
+        </div>
+
         <div class="section-bar">
           <div class="stack-xs">
             <h2 class="section-title">
@@ -128,99 +352,47 @@ $menuAktif = 'pengaturan';
               </tr>
             </thead>
             <tbody class="data-table__body">
-              <tr data-user-row
-                  data-search="siti rahmawati 198904122015032001 staf administrasi umum">
-                <td class="wide-table__no"><span>1</span></td>
-                <td class="wide-table__td-label"><span>Siti Rahmawati</span></td>
-                <td class="wide-table__td-mono-muted"><span>198904122015032001</span></td>
-                <td class="wide-table__td-body-muted"><span>Staf Administrasi Umum</span></td>
-                <td class="wide-table__td">
-                  <span class="role-badge"><span>Aktif</span></span>
-                </td>
-                <td class="wide-table__td-actions">
-                  <div class="pager">
-                    <button type="button" class="action-soft-edit">
-                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button" class="action-soft-delete">
-                      <span class="material-symbols-outlined icon-sm"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-user-row
-                  data-search="ahmad fauzi 197805192005011004 kepala biro administrasi">
-                <td class="wide-table__no"><span>2</span></td>
-                <td class="wide-table__td-label"><span>Dr. H. Ahmad Fauzi, M.Pd.</span></td>
-                <td class="wide-table__td-mono-muted"><span>197805192005011004</span></td>
-                <td class="wide-table__td-body-muted"><span>Kepala Biro Administrasi</span></td>
-                <td class="wide-table__td">
-                  <span class="role-badge"><span>Aktif</span></span>
-                </td>
-                <td class="wide-table__td-actions">
-                  <div class="pager">
-                    <button type="button" class="action-soft-edit">
-                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button" class="action-soft-delete">
-                      <span class="material-symbols-outlined icon-sm"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-user-row data-search="rina marlina 199208142019032009 operator persuratan">
-                <td class="wide-table__no"><span>3</span></td>
-                <td class="wide-table__td-label"><span>Rina Marlina, S.Kom.</span></td>
-                <td class="wide-table__td-mono-muted"><span>199208142019032009</span></td>
-                <td class="wide-table__td-body-muted"><span>Operator Persuratan</span></td>
-                <td class="wide-table__td">
-                  <span class="role-badge"><span>Aktif</span></span>
-                </td>
-                <td class="wide-table__td-actions">
-                  <div class="pager">
-                    <button type="button" class="action-soft-edit">
-                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button" class="action-soft-delete">
-                      <span class="material-symbols-outlined icon-sm"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-user-row data-search="budi santoso 198511032012121002 arsiparis unit">
-                <td class="wide-table__no"><span>4</span></td>
-                <td class="wide-table__td-label"><span>Budi Santoso, S.E.</span></td>
-                <td class="wide-table__td-mono-muted"><span>198511032012121002</span></td>
-                <td class="wide-table__td-body-muted"><span>Arsiparis Unit</span></td>
-                <td class="wide-table__td">
-                  <span class="badge badge--selesai"><span>Nonaktif</span></span>
-                </td>
-                <td class="wide-table__td-actions">
-                  <div class="pager">
-                    <button type="button" class="action-soft-edit">
-                      <span class="material-symbols-outlined icon-sm" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button" class="action-soft-delete">
-                      <span class="material-symbols-outlined icon-sm"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr id="user-empty-row" class="hidden">
+              <?php $no = 1; foreach ($daftarUsers as $u): ?>
+                <?php
+                  $search = strtolower($u['nama'] . ' ' . $u['username'] . ' ' . ($u['nip'] ?? '') . ' ' . ($u['jabatan_unit'] ?? ''));
+                ?>
+                <tr data-user-row data-search="<?= e($search) ?>">
+                  <td class="wide-table__no"><span><?= $no++ ?></span></td>
+                  <td class="wide-table__td-label">
+                    <div class="stack-xs">
+                      <span><?= e((string) $u['nama']) ?></span>
+                      <span class="user-chip__role"><?= e((string) $u['username']) ?></span>
+                    </div>
+                  </td>
+                  <td class="wide-table__td-mono-muted"><span><?= e((string) ($u['nip'] ?: '-')) ?></span></td>
+                  <td class="wide-table__td-body-muted"><span><?= e(ucfirst((string) $u['role'])) ?><?= !empty($u['jabatan_unit']) ? ' — ' . e((string) $u['jabatan_unit']) : '' ?></span></td>
+                  <td class="wide-table__td">
+                    <span class="role-badge"><span><?= (int) $u['is_active'] === 1 ? 'Aktif' : 'Nonaktif' ?></span></span>
+                  </td>
+                  <td class="wide-table__td-actions">
+                    <div class="row-actions">
+                      <a href="pengaturan.php?edit=<?= (int) $u['id_user'] ?>" class="action-edit">
+                        <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
+                        <span>Edit</span>
+                      </a>
+                      <?php if ((int) $u['id_user'] !== $adminId): ?>
+                        <form method="POST" action="pengaturan.php" onsubmit="return confirm('Yakin ingin menghapus pengguna ini?');" style="display:inline;">
+                          <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+                          <input type="hidden" name="aksi" value="hapus_user">
+                          <input type="hidden" name="id_user" value="<?= (int) $u['id_user'] ?>">
+                          <button type="submit" class="action-delete">
+                            <span class="material-symbols-outlined icon-md" aria-hidden="true">delete</span>
+                            <span>Hapus</span>
+                          </button>
+                        </form>
+                      <?php endif; ?>
+                    </div>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+              <tr id="user-empty-row" class="<?= count($daftarUsers) === 0 ? '' : 'hidden' ?>">
                 <td colspan="6" class="data-table__empty">
-                  <span>Pengguna tidak ditemukan.</span>
+                  <span>Tidak ada pengguna yang sesuai dengan pencarian.</span>
                 </td>
               </tr>
             </tbody>
@@ -232,128 +404,48 @@ $menuAktif = 'pengaturan';
       <section id="panel-backup" role="tabpanel" aria-labelledby="tab-backup" class="panel hidden">
         <div class="section-bar">
           <div class="stack-xs">
-            <h2 class="section-title">
-              Pencadangan Basis Data (Backup)
-            </h2>
+            <h2 class="section-title">Backup Database</h2>
             <p class="page-desc">
-              Buat salinan cadangan seluruh data surat masuk, surat keluar, SK, dan klasifikasi dalam format SQL.
+              Ekspor basis data <code>sip-unma</code> dapat dilakukan melalui phpMyAdmin atau perintah <code>mysqldump</code> di Laragon.
             </p>
           </div>
-
-          <button id="btn-buat-backup" type="button" class="btn">
-            <span class="material-symbols-outlined icon-md" aria-hidden="true">cloud_download</span>
-            <span>Unduh Backup (.sql)</span>
-          </button>
-        </div>
-
-        <div class="form-grid-md">
-          <div class="info-note">
-            <span class="user-chip__role">Backup Terakhir</span>
-            <span class="text-mono">18 Desember 2026, 06:00 WIB</span>
-          </div>
-          <div class="info-note">
-            <span class="user-chip__role">Ukuran Basis Data</span>
-            <span class="text-mono">42,8 MB (simsurat_unma_prod)</span>
-          </div>
-        </div>
-
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr class="data-table__head">
-                <th class="wide-table__th-first"><span>Tanggal Backup</span></th>
-                <th class="wide-table__th"><span>Nama Berkas</span></th>
-                <th class="wide-table__th"><span>Ukuran</span></th>
-                <th class="wide-table__th-last"><span>Aksi</span></th>
-              </tr>
-            </thead>
-            <tbody class="data-table__body">
-              <tr>
-                <td class="wide-table__td-mono-muted-first"><span>18 Des 2026, 06:00</span></td>
-                <td class="wide-table__td-mono"><span>backup_unma_20261218.sql</span></td>
-                <td class="wide-table__td-mono-muted"><span>42,8 MB</span></td>
-                <td class="wide-table__td-actions">
-                  <button type="button" class="action-soft-edit">
-                    <span class="material-symbols-outlined icon-sm"
-                          aria-hidden="true">download</span>
-                    <span>Unduh</span>
-                  </button>
-                </td>
-              </tr>
-              <tr>
-                <td class="wide-table__td-mono-muted-first"><span>11 Des 2026, 06:00</span></td>
-                <td class="wide-table__td-mono"><span>backup_unma_20261211.sql</span></td>
-                <td class="wide-table__td-mono-muted"><span>41,5 MB</span></td>
-                <td class="wide-table__td-actions">
-                  <button type="button" class="action-soft-edit">
-                    <span class="material-symbols-outlined icon-sm"
-                          aria-hidden="true">download</span>
-                    <span>Unduh</span>
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
         </div>
       </section>
 
       <!-- Panel 3: Restore Database -->
-      <section id="panel-restore"
-               role="tabpanel"
-               aria-labelledby="tab-restore"
-               class="panel hidden">
-        <div class="panel__head">
-          <h2 class="section-title">
-            Pemulihan Basis Data (Restore)
-          </h2>
-          <p class="page-desc">
-            Unggah berkas cadangan (.sql atau .zip) untuk memulihkan data sistem ke kondisi sebelumnya.
-          </p>
-        </div>
-
-        <div class="alert-danger">
-          <span class="material-symbols-outlined alert-danger__icon"
-                aria-hidden="true">warning</span>
-          <p class="alert-danger__text">
-            Proses restore akan menimpa seluruh data persuratan yang aktif saat ini. Pastikan Anda telah mengunduh backup terbaru sebelum melanjutkan.
-          </p>
-        </div>
-
-        <form id="restore-form" class="form-md">
-          <div class="form-grid-end">
-            <div class="stack-xs">
-              <label for="restore-file"
-                     class="field-label">Pilih Berkas Cadangan Database (.sql / .zip)</label>
-              <input id="restore-file"
-                     type="file"
-                     accept=".sql,.zip"
-                     required
-                     class="field-file-dashed">
-            </div>
-
-            <div class="stack-xs">
-              <label for="restore-password" class="field-label">Konfirmasi Kata Sandi</label>
-              <input id="restore-password"
-                     type="password"
-                     placeholder="Masukkan kata sandi akun..."
-                     required
-                     class="field-input">
-            </div>
+      <section id="panel-restore" role="tabpanel" aria-labelledby="tab-restore" class="panel hidden">
+        <div class="section-bar">
+          <div class="stack-xs">
+            <h2 class="section-title">Restore Database</h2>
+            <p class="page-desc">
+              Untuk keamanan data, proses impor/restore file <code>.sql</code> disarankan dilakukan melalui phpMyAdmin atau MySQL CLI.
+            </p>
           </div>
-
-          <div class="form-actions-end">
-            <button id="btn-restore-db" type="submit" class="btn-danger-lg">
-              <span class="material-symbols-outlined icon-md"
-                    aria-hidden="true">settings_backup_restore</span>
-              <span>Pulihkan Database</span>
-            </button>
-          </div>
-        </form>
+        </div>
       </section>
     </main>
 
   </div>
 
   <script src="assets/js/pengaturan.js"></script>
+  <script>
+    (function () {
+      var panel = document.getElementById('user-form-panel');
+      var btnTambah = document.getElementById('btn-tambah-pengguna');
+      var btnBatal = document.getElementById('btn-batal-user');
+      if (btnTambah && panel) {
+        btnTambah.addEventListener('click', function () {
+          panel.classList.remove('hidden');
+          var input = document.getElementById('u-username');
+          if (input) input.focus();
+        });
+      }
+      if (btnBatal && panel) {
+        btnBatal.addEventListener('click', function () {
+          panel.classList.add('hidden');
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
