@@ -19,6 +19,7 @@ unset($_SESSION['flash_login']);
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
         rel="stylesheet">
   <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/modul-surat.css">
 </head>
 <body>
   <div class="app">
