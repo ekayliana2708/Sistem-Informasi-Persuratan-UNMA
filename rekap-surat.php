@@ -1,8 +1,58 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/config/koneksi.php';
 
 $menuAktif = 'rekap';
+$pdo       = getDbConnection();
+
+$dari  = trim((string) ($_GET['dari'] ?? date('Y-m-01')));
+$sampai = trim((string) ($_GET['sampai'] ?? date('Y-m-t')));
+$jenis = (string) ($_GET['jenis'] ?? 'semua');
+if (!in_array($jenis, ['semua', 'masuk', 'keluar', 'sk'], true)) {
+    $jenis = 'semua';
+}
+
+// Rekap jumlah surat masuk & keluar per klasifikasi dalam periode
+$stmtRekap = $pdo->prepare(
+    'SELECT k.kode, k.nama,
+            COALESCE(sm.jml_masuk, 0) AS jml_masuk,
+            COALESCE(skl.jml_keluar, 0) AS jml_keluar
+     FROM tbl_klasifikasi k
+     LEFT JOIN (
+         SELECT id_klasifikasi, COUNT(*) AS jml_masuk
+         FROM tbl_surat_masuk
+         WHERE tgl_diterima BETWEEN ? AND ?
+         GROUP BY id_klasifikasi
+     ) sm ON sm.id_klasifikasi = k.id_klasifikasi
+     LEFT JOIN (
+         SELECT id_klasifikasi, COUNT(*) AS jml_keluar
+         FROM tbl_surat_keluar
+         WHERE tgl_catat BETWEEN ? AND ?
+         GROUP BY id_klasifikasi
+     ) skl ON skl.id_klasifikasi = k.id_klasifikasi
+     ORDER BY k.kode ASC'
+);
+$stmtRekap->execute([$dari, $sampai, $dari, $sampai]);
+$rekapRows = $stmtRekap->fetchAll();
+
+// Hitung jumlah SK dalam periode
+$stmtSk = $pdo->prepare('SELECT COUNT(*) FROM tbl_sk WHERE tgl_sk BETWEEN ? AND ?');
+$stmtSk->execute([$dari, $sampai]);
+$totalSk = (int) $stmtSk->fetchColumn();
+
+$totalMasuk  = 0;
+$totalKeluar = 0;
+foreach ($rekapRows as $r) {
+    $totalMasuk  += (int) $r['jml_masuk'];
+    $totalKeluar += (int) $r['jml_keluar'];
+}
+
+function rekapFormatTanggal(string $tgl): string
+{
+    $ts = strtotime($tgl);
+    return $ts === false ? $tgl : date('d M Y', $ts);
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -49,12 +99,13 @@ $menuAktif = 'rekap';
 
       <!-- Filter Periode & Jenis Surat -->
       <section aria-label="Filter Rekapitulasi Surat" class="filter-panel">
-        <form id="rekap-filter-form" class="filter-form">
+        <form id="rekap-filter-form" method="GET" action="rekap-surat.php" class="filter-form">
           <div class="filter-form__col">
             <label for="rekap-dari-tanggal" class="field-label">Dari Tanggal</label>
             <input id="rekap-dari-tanggal"
+                   name="dari"
                    type="date"
-                   value="2026-12-01"
+                   value="<?= e($dari) ?>"
                    required
                    class="field-date">
           </div>
@@ -62,19 +113,20 @@ $menuAktif = 'rekap';
           <div class="filter-form__col">
             <label for="rekap-sampai-tanggal" class="field-label">Sampai Tanggal</label>
             <input id="rekap-sampai-tanggal"
+                   name="sampai"
                    type="date"
-                   value="2026-12-18"
+                   value="<?= e($sampai) ?>"
                    required
                    class="field-date">
           </div>
 
           <div class="filter-form__col">
             <label for="rekap-jenis-surat" class="field-label">Jenis Surat</label>
-            <select id="rekap-jenis-surat" class="field-select">
-              <option value="semua">Semua Jenis Surat</option>
-              <option value="masuk">Surat Masuk</option>
-              <option value="keluar">Surat Keluar</option>
-              <option value="sk">Surat Keputusan</option>
+            <select id="rekap-jenis-surat" name="jenis" class="field-select">
+              <option value="semua"<?= $jenis === 'semua' ? ' selected' : '' ?>>Semua Jenis Surat</option>
+              <option value="masuk"<?= $jenis === 'masuk' ? ' selected' : '' ?>>Surat Masuk</option>
+              <option value="keluar"<?= $jenis === 'keluar' ? ' selected' : '' ?>>Surat Keluar</option>
+              <option value="sk"<?= $jenis === 'sk' ? ' selected' : '' ?>>Surat Keputusan</option>
             </select>
           </div>
 
@@ -88,6 +140,46 @@ $menuAktif = 'rekap';
       </section>
 
       <!-- Ringkasan Jumlah Surat -->
+      <section aria-label="Ringkasan Rekapitulasi" class="summary-grid">
+        <article class="card stat">
+          <div class="stat__top">
+            <span class="user-chip__role">Surat Masuk</span>
+            <span class="stat__icon">
+              <span class="material-symbols-outlined icon-lg" aria-hidden="true">move_to_inbox</span>
+            </span>
+          </div>
+          <div class="stat__bottom">
+            <span class="stat__value"><?= $totalMasuk ?></span>
+            <span class="stat__note text-primary">Pada periode terpilih</span>
+          </div>
+        </article>
+
+        <article class="card stat">
+          <div class="stat__top">
+            <span class="user-chip__role">Surat Keluar</span>
+            <span class="stat__icon">
+              <span class="material-symbols-outlined icon-lg" aria-hidden="true">outbox</span>
+            </span>
+          </div>
+          <div class="stat__bottom">
+            <span class="stat__value"><?= $totalKeluar ?></span>
+            <span class="user-chip__role">Pada periode terpilih</span>
+          </div>
+        </article>
+
+        <article class="card stat">
+          <div class="stat__top">
+            <span class="user-chip__role">Surat Keputusan (SK)</span>
+            <span class="stat__icon stat__icon--gold">
+              <span class="material-symbols-outlined icon-lg" aria-hidden="true">gavel</span>
+            </span>
+          </div>
+          <div class="stat__bottom">
+            <span class="stat__value"><?= $totalSk ?></span>
+            <span class="stat__note text-gold">Pada periode terpilih</span>
+          </div>
+        </article>
+      </section>
 
       <!-- Tabel Rekapitulasi per Klasifikasi -->
       <section aria-label="Tabel Rekapitulasi Surat per Klasifikasi" class="card">
@@ -97,11 +189,11 @@ $menuAktif = 'rekap';
               Rekapitulasi Surat per Klasifikasi
             </h2>
             <p id="rekap-periode-label" class="page-desc">
-              Periode 1 Desember 2026 sampai dengan 18 Desember 2026
+              Periode <?= e(rekapFormatTanggal($dari)) ?> sampai dengan <?= e(rekapFormatTanggal($sampai)) ?>
             </p>
           </div>
 
-          <button id="btn-cetak-rekap" type="button" class="btn-danger">
+          <button id="btn-cetak-rekap" type="button" class="btn-danger" onclick="window.print();">
             <span class="material-symbols-outlined icon-md" aria-hidden="true">print</span>
             <span>Cetak Rekap</span>
           </button>
@@ -113,79 +205,57 @@ $menuAktif = 'rekap';
               <tr class="data-table__head">
                 <th class="wide-table__th-first"><span>Kode</span></th>
                 <th class="wide-table__th"><span>Klasifikasi Surat</span></th>
-                <th class="wide-table__th-right"
-                    data-col-jenis="masuk"><span>Surat Masuk</span></th>
-                <th class="wide-table__th-right"
-                    data-col-jenis="keluar"><span>Surat Keluar</span></th>
-                <th class="wide-table__th-right"
-                    data-col-jenis="sk"><span>Surat Keputusan</span></th>
-                <th class="wide-table__th-last"><span>Total</span></th>
+                <?php if ($jenis === 'semua' || $jenis === 'masuk'): ?>
+                  <th class="wide-table__th-right"><span>Surat Masuk</span></th>
+                <?php endif; ?>
+                <?php if ($jenis === 'semua' || $jenis === 'keluar'): ?>
+                  <th class="wide-table__th-right"><span>Surat Keluar</span></th>
+                <?php endif; ?>
+                <?php if ($jenis === 'semua'): ?>
+                  <th class="wide-table__th-right"><span>Total</span></th>
+                <?php endif; ?>
               </tr>
             </thead>
             <tbody class="data-table__body">
-              <tr data-rekap-row data-masuk="42" data-keluar="28" data-sk="4">
-                <td class="wide-table__no"><span>005</span></td>
-                <td class="wide-table__td-text"><span>Undangan &amp; Rapat Dinas</span></td>
-                <td class="wide-table__td-num" data-col-jenis="masuk"><span>42</span></td>
-                <td class="wide-table__td-num" data-col-jenis="keluar"><span>28</span></td>
-                <td class="wide-table__td-num" data-col-jenis="sk"><span>4</span></td>
-                <td class="wide-table__td-total" data-row-total><span>74</span></td>
-              </tr>
-              <tr data-rekap-row data-masuk="36" data-keluar="24" data-sk="6">
-                <td class="wide-table__no"><span>421.3</span></td>
-                <td class="wide-table__td-text"><span>Pendidikan &amp; Kemahasiswaan</span></td>
-                <td class="wide-table__td-num" data-col-jenis="masuk"><span>36</span></td>
-                <td class="wide-table__td-num" data-col-jenis="keluar"><span>24</span></td>
-                <td class="wide-table__td-num" data-col-jenis="sk"><span>6</span></td>
-                <td class="wide-table__td-total" data-row-total><span>66</span></td>
-              </tr>
-              <tr data-rekap-row data-masuk="31" data-keluar="19" data-sk="5">
-                <td class="wide-table__no"><span>800</span></td>
-                <td class="wide-table__td-text"><span>Kepegawaian &amp; Magang</span></td>
-                <td class="wide-table__td-num" data-col-jenis="masuk"><span>31</span></td>
-                <td class="wide-table__td-num" data-col-jenis="keluar"><span>19</span></td>
-                <td class="wide-table__td-num" data-col-jenis="sk"><span>5</span></td>
-                <td class="wide-table__td-total" data-row-total><span>55</span></td>
-              </tr>
-              <tr data-rekap-row data-masuk="25" data-keluar="17" data-sk="2">
-                <td class="wide-table__no"><span>045</span></td>
-                <td class="wide-table__td-text"><span>Kearsipan &amp; Tata Usaha</span></td>
-                <td class="wide-table__td-num" data-col-jenis="masuk"><span>25</span></td>
-                <td class="wide-table__td-num" data-col-jenis="keluar"><span>17</span></td>
-                <td class="wide-table__td-num" data-col-jenis="sk"><span>2</span></td>
-                <td class="wide-table__td-total" data-row-total><span>44</span></td>
-              </tr>
-              <tr data-rekap-row data-masuk="14" data-keluar="8" data-sk="7">
-                <td class="wide-table__no"><span>188.4</span></td>
-                <td class="wide-table__td-text"><span>Keputusan &amp; Kebijakan Rektorat</span></td>
-                <td class="wide-table__td-num" data-col-jenis="masuk"><span>14</span></td>
-                <td class="wide-table__td-num" data-col-jenis="keluar"><span>8</span></td>
-                <td class="wide-table__td-num" data-col-jenis="sk"><span>7</span></td>
-                <td class="wide-table__td-total" data-row-total><span>29</span></td>
-              </tr>
+              <?php if ($jenis === 'sk'): ?>
+                <tr>
+                  <td class="data-table__no"><span>SK</span></td>
+                  <td class="data-table__td-text"><span>Total Surat Keputusan (Rektorat, Fakultas, Yayasan)</span></td>
+                  <td class="data-table__td-end"><span><?= $totalSk ?></span></td>
+                </tr>
+              <?php elseif (count($rekapRows) > 0): ?>
+                <?php foreach ($rekapRows as $r): ?>
+                  <?php
+                    $m = (int) $r['jml_masuk'];
+                    $k = (int) $r['jml_keluar'];
+                  ?>
+                  <tr>
+                    <td class="data-table__no"><span><?= e((string) $r['kode']) ?></span></td>
+                    <td class="data-table__td-text"><span><?= e((string) $r['nama']) ?></span></td>
+                    <?php if ($jenis === 'semua' || $jenis === 'masuk'): ?>
+                      <td class="data-table__td-end"><span><?= $m ?></span></td>
+                    <?php endif; ?>
+                    <?php if ($jenis === 'semua' || $jenis === 'keluar'): ?>
+                      <td class="data-table__td-end"><span><?= $k ?></span></td>
+                    <?php endif; ?>
+                    <?php if ($jenis === 'semua'): ?>
+                      <td class="data-table__td-end"><strong><?= $m + $k ?></strong></td>
+                    <?php endif; ?>
+                  </tr>
+                <?php endforeach; ?>
+              <?php else: ?>
+                <tr>
+                  <td colspan="5" class="data-table__empty">
+                    <span>Belum ada data klasifikasi surat.</span>
+                  </td>
+                </tr>
+              <?php endif; ?>
             </tbody>
-            <tfoot>
-              <tr class="wide-table__foot">
-                <td colspan="2" class="wide-table__td-label"><span>Jumlah Keseluruhan</span></td>
-                <td id="foot-total-masuk"
-                    class="wide-table__td-sum"
-                    data-col-jenis="masuk"><span>148</span></td>
-                <td id="foot-total-keluar"
-                    class="wide-table__td-sum"
-                    data-col-jenis="keluar"><span>96</span></td>
-                <td id="foot-total-sk"
-                    class="wide-table__td-sum"
-                    data-col-jenis="sk"><span>24</span></td>
-                <td id="foot-grand-total" class="wide-table__td-grand"><span>268</span></td>
-              </tr>
-            </tfoot>
           </table>
         </div>
       </section>
     </main>
 
   </div>
-
-  <script src="assets/js/rekap-surat.js"></script>
 </body>
 </html>
