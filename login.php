@@ -14,13 +14,8 @@ if (empty($_SESSION['csrf_token'])) {
 
 // Pengaturan card (opsional, sesuaikan dengan struktur folder kamu)
 $login_action   = 'proses_login.php';
-<<<<<<< HEAD
-$login_title    = 'FAKULTAS TEKNIK UNIVERSITAS MAJALENGKA';
-$login_subtitle = 'Login Admin';
-=======
 $login_title    = 'UNIVERSITAS MAJALENGKA';
 $login_subtitle = 'Sistem Informasi Persuratan';
->>>>>>> 317f70ad153f0bec2739c754fe809f3596891ac3
 $login_logo     = 'assets/img/logo-unma.png';
 
 // Pop-up "Logout Berhasil" muncul setelah diarahkan dari logout.php
