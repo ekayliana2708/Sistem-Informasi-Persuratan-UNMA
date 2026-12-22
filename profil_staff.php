@@ -13,7 +13,7 @@ $userId = (int) ($_SESSION['user_id'] ?? 0);
 
 // Ambil data pengguna aktif dari database tbl_user
 $stmtUser = $pdo->prepare(
-    'SELECT id_user, username, email, password, nama, nip, jabatan_unit, role
+    'SELECT id_user, username, email, password, nama, nip, telepon, jabatan_unit, role
      FROM tbl_user
      WHERE id_user = ?
      LIMIT 1'
@@ -34,7 +34,7 @@ $p = [
     'jabatan' => (string) ($rowUser['jabatan_unit'] ?? ''),
     'unit'    => (string) ($rowUser['jabatan_unit'] ?? ''),
     'email'   => (string) ($rowUser['email'] ?? ''),
-    'telepon' => (string) ($_SESSION['telepon'] ?? ''),
+    'telepon' => (string) ($rowUser['telepon'] ?? ''),
     'role'    => (string) $rowUser['role'],
 ];
 
@@ -77,14 +77,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $stmtUpdate = $pdo->prepare(
                 'UPDATE tbl_user
-                 SET nama = ?, jabatan_unit = ?, email = ?
+                 SET nama = ?, jabatan_unit = ?, email = ?, telepon = ?
                  WHERE id_user = ?'
             );
-            $stmtUpdate->execute([$namaBaru, $unit, $email !== '' ? $email : null, $userId]);
+            $stmtUpdate->execute([
+                $namaBaru,
+                $unit,
+                $email !== '' ? $email : null,
+                $telepon !== '' ? $telepon : null,
+                $userId,
+            ]);
 
             $_SESSION['nama']         = $namaBaru;
             $_SESSION['jabatan_unit'] = $unit;
-            $_SESSION['telepon']      = $telepon;
 
             $nama    = $namaBaru;
             $jabatan = $unit;

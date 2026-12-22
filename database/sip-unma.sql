@@ -24,6 +24,7 @@ CREATE TABLE `tbl_user` (
   `password` VARCHAR(255) NOT NULL COMMENT 'Simpan hash modern (bcrypt/argon2)',
   `nama` VARCHAR(100) NOT NULL,
   `nip` VARCHAR(30) DEFAULT NULL,
+  `telepon` VARCHAR(30) DEFAULT NULL,
   `jabatan_unit` VARCHAR(100) DEFAULT NULL COMMENT 'Contoh: Staf TU, Operator Persuratan',
   `role` ENUM('admin', 'petugas') NOT NULL DEFAULT 'petugas' COMMENT 'admin: penuh (termasuk kelola user & backup/restore); petugas: manajemen persuratan saja',
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,

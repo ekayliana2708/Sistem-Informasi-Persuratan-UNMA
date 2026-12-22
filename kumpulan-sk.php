@@ -54,9 +54,9 @@ $menuAktif = 'sk';
           <!-- Filter Kategori SK -->
           <div role="tablist" aria-label="Kategori Surat Keputusan" class="tabs-wrap">
             <button type="button" role="tab" aria-selected="true" data-sk-filter="semua" class="tab-compact-active">Semua</button>
-            <button type="button" role="tab" aria-selected="false" data-sk-filter="rektor" class="tab-compact">SK Rektor</button>
-            <button type="button" role="tab" aria-selected="false" data-sk-filter="dekan" class="tab-compact">SK Dekan</button>
-            <button type="button" role="tab" aria-selected="false" data-sk-filter="panitia" class="tab-compact">SK Panitia</button>
+            <button type="button" role="tab" aria-selected="false" data-sk-filter="rektorat" class="tab-compact">Rektorat</button>
+            <button type="button" role="tab" aria-selected="false" data-sk-filter="fakultas" class="tab-compact">Fakultas</button>
+            <button type="button" role="tab" aria-selected="false" data-sk-filter="yayasan" class="tab-compact">Yayasan</button>
           </div>
 
           <!-- Pencarian & Tombol Tambah SK -->
@@ -91,7 +91,7 @@ $menuAktif = 'sk';
               </tr>
             </thead>
             <tbody class="data-table__body">
-              <tr data-sk-row data-sk-category="panitia">
+              <tr data-sk-row data-sk-category="fakultas">
                 <td class="data-table__no"><span>082/SK-REK/UNMA/XII/2026</span></td>
                 <td class="data-table__td-mono-muted"><span>08 Des 2026</span></td>
                 <td class="data-table__td-kategori"><span>SK Panitia</span></td>
@@ -128,7 +128,7 @@ $menuAktif = 'sk';
                   </div>
                 </td>
               </tr>
-              <tr data-sk-row data-sk-category="dekan">
+              <tr data-sk-row data-sk-category="fakultas">
                 <td class="data-table__no"><span>079/SK-FT/UNMA/XI/2026</span></td>
                 <td class="data-table__td-mono-muted"><span>28 Nov 2026</span></td>
                 <td class="data-table__td-label-muted"><span>SK Dekan</span></td>
@@ -165,7 +165,7 @@ $menuAktif = 'sk';
                   </div>
                 </td>
               </tr>
-              <tr data-sk-row data-sk-category="rektor">
+              <tr data-sk-row data-sk-category="rektorat">
                 <td class="data-table__no"><span>075/SK-REK/UNMA/XI/2026</span></td>
                 <td class="data-table__td-mono-muted"><span>21 Nov 2026</span></td>
                 <td class="data-table__td-kategori"><span>SK Rektor</span></td>
@@ -202,7 +202,7 @@ $menuAktif = 'sk';
                   </div>
                 </td>
               </tr>
-              <tr data-sk-row data-sk-category="rektor">
+              <tr data-sk-row data-sk-category="rektorat">
                 <td class="data-table__no"><span>071/SK-REK/UNMA/X/2026</span></td>
                 <td class="data-table__td-mono-muted"><span>18 Okt 2026</span></td>
                 <td class="data-table__td-kategori"><span>SK Rektor</span></td>
@@ -239,7 +239,7 @@ $menuAktif = 'sk';
                   </div>
                 </td>
               </tr>
-              <tr data-sk-row data-sk-category="rektor">
+              <tr data-sk-row data-sk-category="rektorat">
                 <td class="data-table__no"><span>068/SK-REK/UNMA/X/2026</span></td>
                 <td class="data-table__td-mono-muted"><span>05 Okt 2026</span></td>
                 <td class="data-table__td-kategori"><span>SK Rektor</span></td>
