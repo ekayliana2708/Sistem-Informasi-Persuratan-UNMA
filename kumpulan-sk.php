@@ -1,8 +1,125 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/config/koneksi.php';
+require __DIR__ . '/includes/surat_helper.php';
 
-$menuAktif = 'sk';
+$menuAktif   = 'sk';
+$pdo         = getDbConnection();
+$csrfToken   = suratCsrfToken();
+$allowedSumber = ['Rektorat', 'Fakultas', 'Yayasan'];
+$userId      = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+
+// Proses POST: tambah, edit, hapus SK
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $aksi = (string) ($_POST['aksi'] ?? '');
+
+    if (!suratVerifyCsrf($_POST['csrf_token'] ?? null)) {
+        $_SESSION['flash_sk_error'] = 'Sesi formulir tidak valid. Silakan muat ulang halaman.';
+    } elseif ($aksi === 'hapus') {
+        $idRaw = (string) ($_POST['id_sk'] ?? '');
+        $idSk  = ctype_digit($idRaw) ? (int) $idRaw : 0;
+
+        if ($idSk > 0) {
+            $stmtGet = $pdo->prepare('SELECT no_sk, file_sk FROM tbl_sk WHERE id_sk = ? LIMIT 1');
+            $stmtGet->execute([$idSk]);
+            $row = $stmtGet->fetch();
+
+            if ($row) {
+                $pdo->prepare('DELETE FROM tbl_sk WHERE id_sk = ?')->execute([$idSk]);
+                if (!empty($row['file_sk'])) {
+                    $path = __DIR__ . '/uploads/sk/' . basename((string) $row['file_sk']);
+                    if (is_file($path)) {
+                        unlink($path);
+                    }
+                }
+                suratCatatLog($pdo, 'sk', $idSk, 'delete', null, 'Menghapus SK ' . $row['no_sk'], $userId);
+                $_SESSION['flash_sk'] = 'Surat Keputusan berhasil dihapus.';
+            }
+        }
+    } elseif ($aksi === 'tambah' || $aksi === 'edit') {
+        $idRaw    = (string) ($_POST['id_sk'] ?? '');
+        $idSk     = ctype_digit($idRaw) ? (int) $idRaw : 0;
+        $noSk     = trim((string) ($_POST['no_sk'] ?? ''));
+        $tglSk    = trim((string) ($_POST['tgl_sk'] ?? ''));
+        $sumberSk = (string) ($_POST['sumber_sk'] ?? '');
+        $perihal  = trim((string) ($_POST['perihal'] ?? ''));
+
+        if ($noSk === '' || $tglSk === '' || $perihal === '' || !in_array($sumberSk, $allowedSumber, true)) {
+            $_SESSION['flash_sk_error'] = 'Nomor SK, Tanggal, Sumber SK, dan Perihal wajib diisi dengan benar.';
+        } else {
+            $upload = suratUploadLampiran('file_sk', 'sk');
+            if ($upload['error'] !== null) {
+                $_SESSION['flash_sk_error'] = $upload['error'];
+            } else {
+                if ($aksi === 'tambah') {
+                    $stmt = $pdo->prepare(
+                        'INSERT INTO tbl_sk (no_sk, tgl_sk, perihal, sumber_sk, file_sk, id_user)
+                         VALUES (?, ?, ?, ?, ?, ?)'
+                    );
+                    $stmt->execute([$noSk, $tglSk, $perihal, $sumberSk, $upload['file'], $userId]);
+                    $idBaru = (int) $pdo->lastInsertId();
+                    suratCatatLog($pdo, 'sk', $idBaru, 'create', $sumberSk, 'Menambahkan SK ' . $noSk, $userId);
+                    $_SESSION['flash_sk'] = 'Surat Keputusan baru berhasil disimpan.';
+                } else {
+                    $stmtOld = $pdo->prepare('SELECT file_sk FROM tbl_sk WHERE id_sk = ? LIMIT 1');
+                    $stmtOld->execute([$idSk]);
+                    $old = $stmtOld->fetch();
+
+                    if ($old) {
+                        $fileDb = $upload['file'] ?? ($old['file_sk'] ?: null);
+                        $stmt = $pdo->prepare(
+                            'UPDATE tbl_sk
+                             SET no_sk = ?, tgl_sk = ?, perihal = ?, sumber_sk = ?, file_sk = ?
+                             WHERE id_sk = ?'
+                        );
+                        $stmt->execute([$noSk, $tglSk, $perihal, $sumberSk, $fileDb, $idSk]);
+
+                        if ($upload['file'] !== null && !empty($old['file_sk'])) {
+                            $oldPath = __DIR__ . '/uploads/sk/' . basename((string) $old['file_sk']);
+                            if (is_file($oldPath)) {
+                                unlink($oldPath);
+                            }
+                        }
+
+                        suratCatatLog($pdo, 'sk', $idSk, 'update', $sumberSk, 'Memperbarui SK ' . $noSk, $userId);
+                        $_SESSION['flash_sk'] = 'Perubahan Surat Keputusan berhasil disimpan.';
+                    }
+                }
+            }
+        }
+    }
+
+    header('Location: kumpulan-sk.php');
+    exit;
+}
+
+// Flash messages
+$flashSukses = $_SESSION['flash_sk'] ?? null;
+$flashError  = $_SESSION['flash_sk_error'] ?? null;
+unset($_SESSION['flash_sk'], $_SESSION['flash_sk_error']);
+
+// Mode edit jika ada parameter ?edit=ID
+$editSk = null;
+if (isset($_GET['edit']) && ctype_digit((string) $_GET['edit'])) {
+    $stmtEdit = $pdo->prepare('SELECT * FROM tbl_sk WHERE id_sk = ? LIMIT 1');
+    $stmtEdit->execute([(int) $_GET['edit']]);
+    $editSk = $stmtEdit->fetch() ?: null;
+}
+
+// Ambil semua data SK dari database
+$daftarSk = $pdo->query(
+    'SELECT id_sk, no_sk, tgl_sk, perihal, sumber_sk, file_sk
+     FROM tbl_sk
+     ORDER BY tgl_sk DESC, id_sk DESC'
+)->fetchAll();
+$totalSk = count($daftarSk);
+
+function skFormatTanggal(string $tgl): string
+{
+    $ts = strtotime($tgl);
+    return $ts === false ? $tgl : date('d M Y', $ts);
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -47,6 +164,96 @@ $menuAktif = 'sk';
         </div>
       </header>
 
+      <?php if ($flashSukses !== null): ?>
+        <div role="status" style="margin-bottom:16px;padding:12px 14px;border-radius:10px;background:#dcfce7;color:#166534;font-size:14px;">
+          <?= e($flashSukses) ?>
+        </div>
+      <?php endif; ?>
+      <?php if ($flashError !== null): ?>
+        <div role="alert" style="margin-bottom:16px;padding:12px 14px;border-radius:10px;background:#fee2e2;color:#991b1b;font-size:14px;">
+          <?= e($flashError) ?>
+        </div>
+      <?php endif; ?>
+
+      <!-- Form Tambah / Edit SK -->
+      <section id="sk-form-panel" aria-label="Formulir Surat Keputusan" class="form-panel<?= $editSk ? '' : ' hidden' ?>" style="margin-bottom:20px;">
+        <form action="kumpulan-sk.php" method="POST" enctype="multipart/form-data" class="form-lg">
+          <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+          <input type="hidden" name="aksi" value="<?= $editSk ? 'edit' : 'tambah' ?>">
+          <?php if ($editSk): ?>
+            <input type="hidden" name="id_sk" value="<?= (int) $editSk['id_sk'] ?>">
+          <?php endif; ?>
+
+          <h2 class="section-title"><?= $editSk ? 'Edit Surat Keputusan' : 'Tambah SK Baru' ?></h2>
+
+          <div class="form-grid-md">
+            <div class="stack-xs">
+              <label for="sk-no" class="field-label">Nomor SK</label>
+              <input id="sk-no"
+                     name="no_sk"
+                     type="text"
+                     value="<?= e((string) ($editSk['no_sk'] ?? '')) ?>"
+                     placeholder="Contoh: 082/SK-REK/UNMA/XII/2026"
+                     required
+                     class="field-input-mono">
+            </div>
+
+            <div class="stack-xs">
+              <label for="sk-tgl" class="field-label">Tanggal SK</label>
+              <input id="sk-tgl"
+                     name="tgl_sk"
+                     type="date"
+                     value="<?= e((string) ($editSk['tgl_sk'] ?? '')) ?>"
+                     required
+                     class="field-date">
+            </div>
+
+            <div class="stack-xs">
+              <label for="sk-sumber" class="field-label">Sumber / Kategori SK</label>
+              <select id="sk-sumber" name="sumber_sk" required class="field-select">
+                <?php foreach ($allowedSumber as $s): ?>
+                  <option value="<?= e($s) ?>"<?= (($editSk['sumber_sk'] ?? '') === $s) ? ' selected' : '' ?>><?= e($s) ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+
+            <div class="stack-xs">
+              <label for="sk-file" class="field-label">Berkas SK (PDF / JPG / PNG)</label>
+              <input id="sk-file"
+                     name="file_sk"
+                     type="file"
+                     accept=".pdf,.jpg,.jpeg,.png"
+                     class="field-file">
+              <?php if ($editSk && !empty($editSk['file_sk'])): ?>
+                <span class="file-note">Berkas saat ini: <?= e((string) $editSk['file_sk']) ?></span>
+              <?php endif; ?>
+            </div>
+          </div>
+
+          <div class="stack-xs">
+            <label for="sk-perihal" class="field-label">Tentang / Perihal SK</label>
+            <textarea id="sk-perihal"
+                      name="perihal"
+                      rows="2"
+                      placeholder="Tuliskan perihal Surat Keputusan..."
+                      required
+                      class="field-textarea"><?= e((string) ($editSk['perihal'] ?? '')) ?></textarea>
+          </div>
+
+          <div class="form-footer">
+            <?php if ($editSk): ?>
+              <a href="kumpulan-sk.php" class="btn-cancel"><span>Batal</span></a>
+            <?php else: ?>
+              <button type="button" id="btn-batal-sk" class="btn-cancel"><span>Batal</span></button>
+            <?php endif; ?>
+            <button type="submit" class="btn-submit">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">save</span>
+              <span><?= $editSk ? 'Simpan Perubahan' : 'Simpan SK' ?></span>
+            </button>
+          </div>
+        </form>
+      </section>
+
       <!-- Panel Daftar Surat Keputusan -->
       <section aria-label="Daftar Surat Keputusan" class="panel">
         <!-- Baris Filter Kategori, Pencarian & Tombol Aksi -->
@@ -71,7 +278,7 @@ $menuAktif = 'sk';
                      class="search-input-sk">
             </label>
 
-            <button type="button" class="btn">
+            <button id="btn-tambah-sk" type="button" class="btn">
               <span class="material-symbols-outlined icon-md" aria-hidden="true">add</span>
               <span>Tambah SK Baru</span>
             </button>
@@ -91,194 +298,38 @@ $menuAktif = 'sk';
               </tr>
             </thead>
             <tbody class="data-table__body">
-              <tr data-sk-row data-sk-category="fakultas">
-                <td class="data-table__no"><span>082/SK-REK/UNMA/XII/2026</span></td>
-                <td class="data-table__td-mono-muted"><span>08 Des 2026</span></td>
-                <td class="data-table__td-kategori"><span>SK Panitia</span></td>
-                <td class="data-table__td-text"><span>Pengangkatan Panitia Wisuda Sarjana dan Pascasarjana Gelombang II</span></td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button"
-                            aria-label="Edit SK 082/SK-REK/UNMA/XII/2026"
-                            class="action-edit-sk">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus SK 082/SK-REK/UNMA/XII/2026"
-                            class="action-delete-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print SK 082/SK-REK/UNMA/XII/2026"
-                            class="action-print-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi SK 082/SK-REK/UNMA/XII/2026"
-                            class="action-disposisi-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-sk-row data-sk-category="fakultas">
-                <td class="data-table__no"><span>079/SK-FT/UNMA/XI/2026</span></td>
-                <td class="data-table__td-mono-muted"><span>28 Nov 2026</span></td>
-                <td class="data-table__td-label-muted"><span>SK Dekan</span></td>
-                <td class="data-table__td-text"><span>Penetapan Dosen Pembimbing Akademik Fakultas Teknik Semester Ganjil</span></td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button"
-                            aria-label="Edit SK 079/SK-FT/UNMA/XI/2026"
-                            class="action-edit-sk">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus SK 079/SK-FT/UNMA/XI/2026"
-                            class="action-delete-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print SK 079/SK-FT/UNMA/XI/2026"
-                            class="action-print-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi SK 079/SK-FT/UNMA/XI/2026"
-                            class="action-disposisi-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-sk-row data-sk-category="rektorat">
-                <td class="data-table__no"><span>075/SK-REK/UNMA/XI/2026</span></td>
-                <td class="data-table__td-mono-muted"><span>21 Nov 2026</span></td>
-                <td class="data-table__td-kategori"><span>SK Rektor</span></td>
-                <td class="data-table__td-text"><span>Tim Penyusun Borang Akreditasi Program Studi Manajemen</span></td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button"
-                            aria-label="Edit SK 075/SK-REK/UNMA/XI/2026"
-                            class="action-edit-sk">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus SK 075/SK-REK/UNMA/XI/2026"
-                            class="action-delete-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print SK 075/SK-REK/UNMA/XI/2026"
-                            class="action-print-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi SK 075/SK-REK/UNMA/XI/2026"
-                            class="action-disposisi-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-sk-row data-sk-category="rektorat">
-                <td class="data-table__no"><span>071/SK-REK/UNMA/X/2026</span></td>
-                <td class="data-table__td-mono-muted"><span>18 Okt 2026</span></td>
-                <td class="data-table__td-kategori"><span>SK Rektor</span></td>
-                <td class="data-table__td-text"><span>Penetapan Penerima Hibah Penelitian Internal Dosen Universitas Majalengka</span></td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button"
-                            aria-label="Edit SK 071/SK-REK/UNMA/X/2026"
-                            class="action-edit-sk">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus SK 071/SK-REK/UNMA/X/2026"
-                            class="action-delete-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print SK 071/SK-REK/UNMA/X/2026"
-                            class="action-print-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi SK 071/SK-REK/UNMA/X/2026"
-                            class="action-disposisi-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-sk-row data-sk-category="rektorat">
-                <td class="data-table__no"><span>068/SK-REK/UNMA/X/2026</span></td>
-                <td class="data-table__td-mono-muted"><span>05 Okt 2026</span></td>
-                <td class="data-table__td-kategori"><span>SK Rektor</span></td>
-                <td class="data-table__td-text"><span>Kalender Akademik Universitas Majalengka Tahun Akademik 2026/2027</span></td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button"
-                            aria-label="Edit SK 068/SK-REK/UNMA/X/2026"
-                            class="action-edit-sk">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus SK 068/SK-REK/UNMA/X/2026"
-                            class="action-delete-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print SK 068/SK-REK/UNMA/X/2026"
-                            class="action-print-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi SK 068/SK-REK/UNMA/X/2026"
-                            class="action-disposisi-sk">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr id="sk-empty-row" class="hidden">
+              <?php foreach ($daftarSk as $row): ?>
+                <tr data-sk-row data-sk-category="<?= e(strtolower((string) $row['sumber_sk'])) ?>">
+                  <td class="data-table__no"><span><?= e((string) $row['no_sk']) ?></span></td>
+                  <td class="data-table__td-mono-muted"><span><?= e(skFormatTanggal((string) $row['tgl_sk'])) ?></span></td>
+                  <td class="data-table__td-kategori"><span><?= e((string) $row['sumber_sk']) ?></span></td>
+                  <td class="data-table__td-text"><span><?= e((string) $row['perihal']) ?></span></td>
+                  <td class="data-table__td-end">
+                    <div class="row-actions">
+                      <a href="kumpulan-sk.php?edit=<?= (int) $row['id_sk'] ?>"
+                         aria-label="Edit SK <?= e((string) $row['no_sk']) ?>"
+                         class="action-edit-sk">
+                        <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
+                        <span>Edit</span>
+                      </a>
+                      <form method="POST" action="kumpulan-sk.php" onsubmit="return confirm('Yakin ingin menghapus SK ini?');" style="display:inline;">
+                        <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+                        <input type="hidden" name="aksi" value="hapus">
+                        <input type="hidden" name="id_sk" value="<?= (int) $row['id_sk'] ?>">
+                        <button type="submit"
+                                aria-label="Hapus SK <?= e((string) $row['no_sk']) ?>"
+                                class="action-delete-sk">
+                          <span class="material-symbols-outlined icon-md" aria-hidden="true">delete</span>
+                          <span>Hapus</span>
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+              <tr id="sk-empty-row" class="<?= $totalSk === 0 ? '' : 'hidden' ?>">
                 <td colspan="5" class="data-table__empty">
-                  <span>Tidak ada surat keputusan yang cocok dengan filter atau pencarian.</span>
+                  <span>Belum ada Surat Keputusan yang sesuai.</span>
                 </td>
               </tr>
             </tbody>
@@ -299,9 +350,16 @@ $menuAktif = 'sk';
           </div>
 
           <div class="table-footer__group">
-
+            <span id="sk-pagination-info" class="table-footer__info"></span>
             <div class="pager">
-
+              <button id="sk-prev-page"
+                      type="button"
+                      aria-label="Halaman sebelumnya"
+                      class="pager__btn"
+                      disabled>
+                <span class="material-symbols-outlined icon-md" aria-hidden="true">chevron_left</span>
+                <span>Sebelumnya</span>
+              </button>
               <span id="sk-page-indicator" class="pager__current">1</span>
               <button id="sk-next-page"
                       type="button"
@@ -309,8 +367,7 @@ $menuAktif = 'sk';
                       class="pager__btn"
                       disabled>
                 <span>Berikutnya</span>
-                <span class="material-symbols-outlined icon-md"
-                      aria-hidden="true">chevron_right</span>
+                <span class="material-symbols-outlined icon-md" aria-hidden="true">chevron_right</span>
               </button>
             </div>
           </div>
@@ -320,10 +377,25 @@ $menuAktif = 'sk';
 
   </div>
 
-<iframe data-snapdom-internal
-        aria-hidden="true"
-        style="position: absolute; left: -9999px; top: 0px; width: 0px; height: 0px; border: 0px; visibility: hidden; pointer-events: none;"></iframe>
-
   <script src="assets/js/kumpulan-sk.js"></script>
+  <script>
+    (function () {
+      var panel = document.getElementById('sk-form-panel');
+      var btnTambah = document.getElementById('btn-tambah-sk');
+      var btnBatal = document.getElementById('btn-batal-sk');
+      if (btnTambah && panel) {
+        btnTambah.addEventListener('click', function () {
+          panel.classList.remove('hidden');
+          var input = document.getElementById('sk-no');
+          if (input) input.focus();
+        });
+      }
+      if (btnBatal && panel) {
+        btnBatal.addEventListener('click', function () {
+          panel.classList.add('hidden');
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
