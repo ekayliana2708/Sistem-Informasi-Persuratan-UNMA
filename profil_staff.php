@@ -1,26 +1,49 @@
 <?php
 declare(strict_types=1);
-session_start(['cookie_httponly' => true, 'cookie_samesite' => 'Lax']);
 
-// Halaman ini hanya untuk staf yang sudah login
-if (empty($_SESSION['staf'])) {
-    header('Location: login.php');
-    exit;
-}
-
-require __DIR__ . '/includes/staf.php';
+require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/config/koneksi.php';
 
 if (empty($_SESSION['csrf'])) {
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
 }
 
-$p     = $_SESSION['staf'];
+$pdo    = getDbConnection();
+$userId = (int) ($_SESSION['user_id'] ?? 0);
+
+// Ambil data pengguna aktif dari database tbl_user
+$stmtUser = $pdo->prepare(
+    'SELECT id_user, username, email, password, nama, nip, jabatan_unit, role
+     FROM tbl_user
+     WHERE id_user = ?
+     LIMIT 1'
+);
+$stmtUser->execute([$userId]);
+$rowUser = $stmtUser->fetch();
+
+if (!$rowUser) {
+    header('Location: logout.php');
+    exit;
+}
+
+$p = [
+    'id_user' => (int) $rowUser['id_user'],
+    'username'=> (string) $rowUser['username'],
+    'nama'    => (string) $rowUser['nama'],
+    'nip'     => (string) ($rowUser['nip'] ?? ''),
+    'jabatan' => (string) ($rowUser['jabatan_unit'] ?? ''),
+    'unit'    => (string) ($rowUser['jabatan_unit'] ?? ''),
+    'email'   => (string) ($rowUser['email'] ?? ''),
+    'telepon' => (string) ($_SESSION['telepon'] ?? ''),
+    'role'    => (string) $rowUser['role'],
+];
+
 $notif = null; // ['aksi' => 'profil'|'sandi', 'tipe' => 'sukses'|'error', 'pesan' => '...']
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $aksi = (string)($_POST['aksi'] ?? '');
+    $aksi = (string) ($_POST['aksi'] ?? '');
 
-    if (!hash_equals($_SESSION['csrf'], (string)($_POST['csrf'] ?? ''))) {
+    if (!hash_equals($_SESSION['csrf'], (string) ($_POST['csrf'] ?? ''))) {
         $notif = [
             'aksi'  => $aksi,
             'tipe'  => 'error',
@@ -28,33 +51,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
 
     } elseif ($aksi === 'profil') {
-        $nama    = trim((string)($_POST['nama'] ?? ''));
-        $unit    = trim((string)($_POST['unit'] ?? ''));
-        $email   = trim((string)($_POST['email'] ?? ''));
-        $telepon = trim((string)($_POST['telepon'] ?? ''));
+        $namaBaru = trim((string) ($_POST['nama'] ?? ''));
+        $unit     = trim((string) ($_POST['unit'] ?? ''));
+        $email    = trim((string) ($_POST['email'] ?? ''));
+        $telepon  = trim((string) ($_POST['telepon'] ?? ''));
 
-        if ($nama === '' || $unit === '') {
+        if ($namaBaru === '' || $unit === '') {
             $notif = [
                 'aksi'  => 'profil',
                 'tipe'  => 'error',
                 'pesan' => 'Nama lengkap dan unit kerja wajib diisi.',
             ];
-        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $notif = [
                 'aksi'  => 'profil',
                 'tipe'  => 'error',
                 'pesan' => 'Format email dinas tidak valid.',
             ];
-        } elseif (!preg_match('/^\+?[0-9][0-9\s\-]{7,18}$/', $telepon)) {
+        } elseif ($telepon !== '' && !preg_match('/^\+?[0-9][0-9\s\-]{7,18}$/', $telepon)) {
             $notif = [
                 'aksi'  => 'profil',
                 'tipe'  => 'error',
                 'pesan' => 'Nomor telepon tidak valid.',
             ];
         } else {
-            // TODO database: UPDATE staf SET nama=?, unit=?, email=?, telepon=? WHERE nip=?
-            $p = array_merge($p, compact('nama', 'unit', 'email', 'telepon'));
-            $_SESSION['staf'] = $p;
+            $stmtUpdate = $pdo->prepare(
+                'UPDATE tbl_user
+                 SET nama = ?, jabatan_unit = ?, email = ?
+                 WHERE id_user = ?'
+            );
+            $stmtUpdate->execute([$namaBaru, $unit, $email !== '' ? $email : null, $userId]);
+
+            $_SESSION['nama']         = $namaBaru;
+            $_SESSION['jabatan_unit'] = $unit;
+            $_SESSION['telepon']      = $telepon;
+
+            $nama    = $namaBaru;
+            $jabatan = $unit;
+            $p['nama']    = $namaBaru;
+            $p['unit']    = $unit;
+            $p['jabatan'] = $unit;
+            $p['email']   = $email;
+            $p['telepon'] = $telepon;
+
             $notif = [
                 'aksi'  => 'profil',
                 'tipe'  => 'sukses',
@@ -63,9 +102,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
     } elseif ($aksi === 'sandi') {
-        $lama = (string)($_POST['sandi_lama'] ?? '');
-        $baru = (string)($_POST['sandi_baru'] ?? '');
-        $hashSekarang = $_SESSION['sandi_hash'] ?? (cari_staf($p['nip'])['hash'] ?? '');
+        $lama         = (string) ($_POST['sandi_lama'] ?? '');
+        $baru         = (string) ($_POST['sandi_baru'] ?? '');
+        $hashSekarang = (string) ($rowUser['password'] ?? '');
 
         if ($lama === '' || $baru === '') {
             $notif = [
@@ -92,8 +131,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'pesan' => 'Kata sandi baru tidak boleh sama dengan yang lama.',
             ];
         } else {
-            // TODO database: UPDATE staf SET sandi_hash=? WHERE nip=?
-            $_SESSION['sandi_hash'] = password_hash($baru, PASSWORD_DEFAULT);
+            $hashBaru = password_hash($baru, PASSWORD_DEFAULT);
+            $stmtPass = $pdo->prepare('UPDATE tbl_user SET password = ? WHERE id_user = ?');
+            $stmtPass->execute([$hashBaru, $userId]);
+            $rowUser['password'] = $hashBaru;
+
             $notif = [
                 'aksi'  => 'sandi',
                 'tipe'  => 'sukses',
