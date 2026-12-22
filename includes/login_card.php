@@ -163,9 +163,6 @@ $csrf_token = $_SESSION['csrf_token'] ?? '';
       </div>
     </div>
 
-    <div class="unma-login-options">
-    
-
     <button type="submit" class="unma-login-submit">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 7L9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5-5-5zm9 12h-8v2h8a2 2 0 002-2V5a2 2 0 00-2-2h-8v2h8v14z"/></svg>
       <span>Login</span>
