@@ -32,53 +32,7 @@ unset($_SESSION['flash_login']);
   <div class="app">
 
     <!-- Sidebar Navigasi Utama -->
-    <aside class="sidebar">
-      <div class="sidebar__top">
-        <div class="brand">
-          <img src="assets/img/logo-unma.png" alt="Logo Universitas Majalengka" class="brand-logo">
-          <div class="brand-text">
-            <span class="brand-name">UNIVERSITAS MAJALENGKA</span>
-            <span class="brand-sub">Tata Persuratan</span>
-          </div>
-        </div>
-
-        <nav aria-label="Navigasi Utama" class="nav">
-          <a href="beranda.php" aria-current="page" class="nav__link nav__link--active">
-            <span class="material-symbols-outlined icon-lg" aria-hidden="true">dashboard</span>
-            <span>Beranda</span>
-          </a>
-          <a href="#transaksi-surat" class="nav__link">
-            <span class="material-symbols-outlined icon-lg" aria-hidden="true">mail</span>
-            <span>Transaksi Surat</span>
-          </a>
-          <a href="#buku-agenda" class="nav__link">
-            <span class="material-symbols-outlined icon-lg" aria-hidden="true">menu_book</span>
-            <span>Buku Agenda</span>
-          </a>
-          <a href="#galeri" class="nav__link">
-            <span class="material-symbols-outlined icon-lg" aria-hidden="true">photo_library</span>
-            <span>Galeri</span>
-          </a>
-          <a href="#klasifikasi" class="nav__link">
-            <span class="material-symbols-outlined icon-lg" aria-hidden="true">category</span>
-            <span>Klasifikasi</span>
-          </a>
-          <a href="#pengaturan" class="nav__link">
-            <span class="material-symbols-outlined icon-lg" aria-hidden="true">settings</span>
-            <span>Pengaturan</span>
-          </a>
-        </nav>
-      </div>
-
-      <div class="sidebar__foot">
-        <a href="logout.php" class="nav__link">
-          <span class="material-symbols-outlined icon-lg" aria-hidden="true">logout</span>
-          <span>Keluar Sesi</span>
-        </a>
-        <span class="version">UNMA-SIMSURAT v2.4</span>
-      </div>
-    </aside>
-
+    <?php require __DIR__ . '/includes/sidebar.php'; ?>
     <!-- Area Konten Utama -->
     <main class="main">
       <header class="page-header">

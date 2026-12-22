@@ -14,7 +14,7 @@ if (empty($_SESSION['csrf_token'])) {
 
 // Pengaturan card (opsional, sesuaikan dengan struktur folder kamu)
 $login_action   = 'proses_login.php';
-$login_title    = 'UNIVERSITAS MAJALENGKA';
+$login_title    = 'FAKULTAS TEKNIK UNIVERSITAS MAJALENGKA';
 $login_subtitle = 'Login Admin';
 $login_logo     = 'assets/img/logo-unma.png';
 ?>
@@ -59,7 +59,7 @@ $login_logo     = 'assets/img/logo-unma.png';
 
   <?php include __DIR__ . '/includes/login_card.php'; ?>
 
-  <p class="login-footer">&copy; <?= date('Y') ?> Universitas Majalengka</p>
+  <p class="login-footer">&copy; <?= date('Y') ?> Fakultas Teknik Universitas Majalengka</p>
 
 </body>
 </html>
