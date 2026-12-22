@@ -1,8 +1,119 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/config/koneksi.php';
+require __DIR__ . '/includes/surat_helper.php';
 
 $menuAktif = 'transaksi';
+$pdo       = getDbConnection();
+$csrfToken = suratCsrfToken();
+
+// Proses hapus surat (POST dengan validasi CSRF)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'hapus') {
+    if (!suratVerifyCsrf($_POST['csrf_token'] ?? null)) {
+        $_SESSION['flash_surat_error'] = 'Sesi formulir tidak valid. Silakan muat ulang halaman.';
+    } else {
+        $jenis = (($_POST['jenis'] ?? '') === 'keluar') ? 'keluar' : 'masuk';
+        $idRaw = (string) ($_POST['id'] ?? '');
+        $id    = ctype_digit($idRaw) ? (int) $idRaw : 0;
+        $userId = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+
+        if ($id > 0) {
+            if ($jenis === 'masuk') {
+                $stmtGet = $pdo->prepare('SELECT no_surat, file_lampiran AS file_berkas FROM tbl_surat_masuk WHERE id_surat_masuk = ? LIMIT 1');
+                $stmtGet->execute([$id]);
+                $row = $stmtGet->fetch();
+
+                if ($row) {
+                    $pdo->prepare('DELETE FROM tbl_surat_masuk WHERE id_surat_masuk = ?')->execute([$id]);
+                    if (!empty($row['file_berkas'])) {
+                        $path = __DIR__ . '/uploads/surat_masuk/' . basename((string) $row['file_berkas']);
+                        if (is_file($path)) {
+                            unlink($path);
+                        }
+                    }
+                    suratCatatLog($pdo, 'surat_masuk', $id, 'delete', null, 'Menghapus surat masuk ' . $row['no_surat'], $userId);
+                    $_SESSION['flash_surat'] = 'Surat masuk berhasil dihapus.';
+                }
+            } else {
+                $stmtGet = $pdo->prepare('SELECT no_surat, file_arsip AS file_berkas FROM tbl_surat_keluar WHERE id_surat_keluar = ? LIMIT 1');
+                $stmtGet->execute([$id]);
+                $row = $stmtGet->fetch();
+
+                if ($row) {
+                    $pdo->prepare('DELETE FROM tbl_surat_keluar WHERE id_surat_keluar = ?')->execute([$id]);
+                    if (!empty($row['file_berkas'])) {
+                        $path = __DIR__ . '/uploads/surat_keluar/' . basename((string) $row['file_berkas']);
+                        if (is_file($path)) {
+                            unlink($path);
+                        }
+                    }
+                    suratCatatLog($pdo, 'surat_keluar', $id, 'delete', null, 'Menghapus surat keluar ' . $row['no_surat'], $userId);
+                    $_SESSION['flash_surat'] = 'Surat keluar berhasil dihapus.';
+                }
+            }
+        }
+    }
+
+    header('Location: transaksi-surat.php');
+    exit;
+}
+
+// Ambil pesan flash
+$flashSukses = $_SESSION['flash_surat'] ?? null;
+$flashError  = $_SESSION['flash_surat_error'] ?? null;
+unset($_SESSION['flash_surat'], $_SESSION['flash_surat_error']);
+
+// Ambil data surat masuk & surat keluar dari database
+$suratMasuk = $pdo->query(
+    'SELECT id_surat_masuk AS id, no_agenda, no_surat, asal_surat, perihal, tgl_surat, status_surat AS status
+     FROM tbl_surat_masuk
+     ORDER BY no_agenda DESC, id_surat_masuk DESC'
+)->fetchAll();
+
+$suratKeluar = $pdo->query(
+    'SELECT id_surat_keluar AS id, no_agenda, no_surat, tujuan, perihal, tgl_surat, status_keluar AS status
+     FROM tbl_surat_keluar
+     ORDER BY no_agenda DESC, id_surat_keluar DESC'
+)->fetchAll();
+
+$totalMasuk     = count($suratMasuk);
+$totalKeluar    = count($suratKeluar);
+$perluDisposisi = (int) $pdo->query(
+    "SELECT COUNT(*) FROM tbl_surat_masuk WHERE status_surat IN ('diterima', 'didisposisikan')"
+)->fetchColumn();
+
+/**
+ * Helper label & class badge status surat.
+ */
+function suratBadgeMeta(string $status): array
+{
+    return match ($status) {
+        'diterima'             => ['Diterima', 'badge badge--diterima'],
+        'didisposisikan'       => ['Disposisi', 'badge badge--disposisi'],
+        'diproses'             => ['Diproses', 'badge badge--disposisi'],
+        'selesai'              => ['Selesai', 'badge badge--selesai'],
+        'konsep'               => ['Konsep', 'badge badge--diterima'],
+        'menunggu_persetujuan' => ['Menunggu', 'badge badge--disposisi'],
+        'disetujui'            => ['Disetujui', 'badge badge--selesai'],
+        'terkirim'             => ['Terkirim', 'badge badge--selesai'],
+        'diarsipkan'           => ['Diarsipkan', 'badge badge--selesai'],
+        default                => [ucfirst($status), 'badge badge--diterima'],
+    };
+}
+
+/**
+ * Format tanggal YYYY-MM-DD menjadi DD MMM YYYY singkat.
+ */
+function suratFormatTanggal(string $tgl): string
+{
+    $ts = strtotime($tgl);
+    if ($ts === false) {
+        return $tgl;
+    }
+
+    return date('d M Y', $ts);
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -20,7 +131,8 @@ $menuAktif = 'transaksi';
   <div class="app">
 
     <!-- Sidebar Navigasi Utama -->
-   <?php require __DIR__ . '/includes/sidebar.php'; ?>
+    <?php require __DIR__ . '/includes/sidebar.php'; ?>
+
     <!-- Area Konten Utama -->
     <main class="main">
       <!-- Header Halaman -->
@@ -46,6 +158,17 @@ $menuAktif = 'transaksi';
         </div>
       </header>
 
+      <?php if ($flashSukses !== null): ?>
+        <div role="status" style="margin-bottom:16px;padding:12px 14px;border-radius:10px;background:#dcfce7;color:#166534;font-size:14px;">
+          <?= e($flashSukses) ?>
+        </div>
+      <?php endif; ?>
+      <?php if ($flashError !== null): ?>
+        <div role="alert" style="margin-bottom:16px;padding:12px 14px;border-radius:10px;background:#fee2e2;color:#991b1b;font-size:14px;">
+          <?= e($flashError) ?>
+        </div>
+      <?php endif; ?>
+
       <!-- Ringkasan Transaksi Surat -->
       <section aria-label="Ringkasan Transaksi Surat" class="summary-grid">
         <article class="card stat">
@@ -57,8 +180,8 @@ $menuAktif = 'transaksi';
             </span>
           </div>
           <div class="stat__bottom">
-            <span class="stat__value">158</span>
-            <span class="stat__note text-primary">Desember 2026</span>
+            <span class="stat__value"><?= $totalMasuk ?></span>
+            <span class="stat__note text-primary">Tercatat di sistem</span>
           </div>
         </article>
 
@@ -70,8 +193,8 @@ $menuAktif = 'transaksi';
             </span>
           </div>
           <div class="stat__bottom">
-            <span class="stat__value">120</span>
-            <span class="user-chip__role">Desember 2026</span>
+            <span class="stat__value"><?= $totalKeluar ?></span>
+            <span class="user-chip__role">Tercatat di sistem</span>
           </div>
         </article>
 
@@ -84,7 +207,7 @@ $menuAktif = 'transaksi';
             </span>
           </div>
           <div class="stat__bottom">
-            <span class="stat__value">7</span>
+            <span class="stat__value"><?= $perluDisposisi ?></span>
             <span class="stat__note text-gold">Menunggu tindak lanjut</span>
           </div>
         </article>
@@ -105,7 +228,7 @@ $menuAktif = 'transaksi';
               <span class="material-symbols-outlined icon-md"
                     aria-hidden="true">move_to_inbox</span>
               <span>Surat Masuk</span>
-              <span id="badge-masuk" class="tab__badge-active">5</span>
+              <span id="badge-masuk" class="tab__badge-active"><?= $totalMasuk ?></span>
             </button>
             <button id="tab-keluar"
                     type="button"
@@ -115,7 +238,7 @@ $menuAktif = 'transaksi';
                     class="tab">
               <span class="material-symbols-outlined icon-md" aria-hidden="true">outbox</span>
               <span>Surat Keluar</span>
-              <span id="badge-keluar" class="tab__badge">5</span>
+              <span id="badge-keluar" class="tab__badge"><?= $totalKeluar ?></span>
             </button>
           </div>
 
@@ -131,10 +254,10 @@ $menuAktif = 'transaksi';
                      class="search-input">
             </label>
 
-            <button id="btn-catat-transaksi" type="button" class="btn">
+            <a id="btn-catat-transaksi" href="tambah-surat.php" class="btn">
               <span class="material-symbols-outlined icon-md" aria-hidden="true">add</span>
               <span id="btn-catat-label">Catat Surat Masuk</span>
-            </button>
+            </a>
           </div>
         </div>
 
@@ -152,224 +275,47 @@ $menuAktif = 'transaksi';
               </tr>
             </thead>
             <tbody class="data-table__body">
-              <tr data-row-masuk>
-                <td class="data-table__no"><span>SM/2026/0418</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">1142/LL4/KL/2026</span>
-                    <span class="user-chip__role">08 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>LLDIKTI Wilayah IV</span></td>
-                <td class="data-table__td-text"><span>Undangan Rapat Koordinasi Evaluasi Mutu Perguruan Tinggi</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--disposisi">Disposisi</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SM/2026/0418" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SM/2026/0418"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SM/2026/0418"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SM/2026/0418"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-row-masuk>
-                <td class="data-table__no"><span>SM/2026/0417</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">800/312/Bappeda</span>
-                    <span class="user-chip__role">07 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>Bappedalitbang Majalengka</span></td>
-                <td class="data-table__td-text"><span>Permohonan Magang Mahasiswa Program Studi Informatika</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--selesai">Selesai</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SM/2026/0417" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SM/2026/0417"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SM/2026/0417"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SM/2026/0417"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-row-masuk>
-                <td class="data-table__no"><span>SM/2026/0416</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">045/BPH-UNMA/XII</span>
-                    <span class="user-chip__role">06 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>Yayasan Pembina UNMA</span></td>
-                <td class="data-table__td-text"><span>Penyampaian Anggaran Tahunan dan Rencana Kerja 2027</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--terkirim">Diterima</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SM/2026/0416" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SM/2026/0416"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SM/2026/0416"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SM/2026/0416"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-row-masuk>
-                <td class="data-table__no"><span>SM/2026/0415</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">421.3/890/Disdik</span>
-                    <span class="user-chip__role">05 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>Dinas Pendidikan Kab. Majalengka</span></td>
-                <td class="data-table__td-text"><span>Kerja Sama Sosialisasi Penerimaan Mahasiswa Baru 2027</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--disposisi">Disposisi</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SM/2026/0415" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SM/2026/0415"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SM/2026/0415"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SM/2026/0415"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-row-masuk>
-                <td class="data-table__no"><span>SM/2026/0414</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">198/BAN-PT/AK/2026</span>
-                    <span class="user-chip__role">04 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>BAN-PT Jakarta</span></td>
-                <td class="data-table__td-text"><span>Pemberitahuan Jadwal Asesmen Lapangan Prodi Manajemen</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--selesai">Selesai</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SM/2026/0414" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SM/2026/0414"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SM/2026/0414"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SM/2026/0414"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr id="empty-masuk" class="hidden">
+              <?php foreach ($suratMasuk as $row): [$badgeLabel, $badgeClass] = suratBadgeMeta((string) $row['status']); ?>
+                <tr data-row-masuk>
+                  <td class="data-table__no"><span>SM/<?= (int) $row['no_agenda'] ?></span></td>
+                  <td class="data-table__td">
+                    <div class="stack-xs">
+                      <span class="text-mono"><?= e((string) $row['no_surat']) ?></span>
+                      <span class="user-chip__role"><?= e(suratFormatTanggal((string) $row['tgl_surat'])) ?></span>
+                    </div>
+                  </td>
+                  <td class="data-table__td-muted"><span><?= e((string) $row['asal_surat']) ?></span></td>
+                  <td class="data-table__td-text"><span><?= e((string) ($row['perihal'] ?? '-')) ?></span></td>
+                  <td class="data-table__td">
+                    <span class="<?= e($badgeClass) ?>"><?= e($badgeLabel) ?></span>
+                  </td>
+                  <td class="data-table__td-end">
+                    <div class="row-actions">
+                      <a href="edit-surat.php?jenis=masuk&amp;id=<?= (int) $row['id'] ?>"
+                         aria-label="Edit surat <?= e((string) $row['no_surat']) ?>"
+                         class="action-edit">
+                        <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
+                        <span>Edit</span>
+                      </a>
+                      <form method="POST" action="transaksi-surat.php" onsubmit="return confirm('Yakin ingin menghapus surat masuk ini?');" style="display:inline;">
+                        <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+                        <input type="hidden" name="aksi" value="hapus">
+                        <input type="hidden" name="jenis" value="masuk">
+                        <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
+                        <button type="submit"
+                                aria-label="Hapus surat <?= e((string) $row['no_surat']) ?>"
+                                class="action-delete">
+                          <span class="material-symbols-outlined icon-md" aria-hidden="true">delete</span>
+                          <span>Hapus</span>
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+              <tr id="empty-masuk" class="<?= $totalMasuk === 0 ? '' : 'hidden' ?>">
                 <td colspan="6" class="data-table__empty">
-                  <span>Tidak ada surat masuk yang sesuai dengan pencarian.</span>
+                  <span>Belum ada data surat masuk yang sesuai.</span>
                 </td>
               </tr>
             </tbody>
@@ -377,240 +323,60 @@ $menuAktif = 'transaksi';
         </div>
 
         <!-- Panel 2: Tabel Surat Keluar -->
-        <div id="panel-keluar"
-             role="tabpanel"
-             aria-labelledby="tab-keluar"
-             class="table-wrap hidden">
+        <div id="panel-keluar" role="tabpanel" aria-labelledby="tab-keluar" class="table-wrap hidden">
           <table class="data-table">
             <thead>
               <tr class="data-table__head">
                 <th class="data-table__th-first"><span>No. Agenda</span></th>
                 <th class="data-table__th"><span>No. &amp; Tgl. Surat</span></th>
-                <th class="data-table__th"><span>Tujuan Surat</span></th>
+                <th class="data-table__th"><span>Tujuan</span></th>
                 <th class="data-table__th"><span>Perihal Surat</span></th>
                 <th class="data-table__th"><span>Status</span></th>
                 <th class="data-table__th-right"><span>Aksi</span></th>
               </tr>
             </thead>
             <tbody class="data-table__body">
-              <tr data-row-keluar>
-                <td class="data-table__no"><span>SK/2026/0142</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">318/UNMA-BAU/XII/2026</span>
-                    <span class="user-chip__role">08 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>Dekanat Fakultas Teknik</span></td>
-                <td class="data-table__td-text"><span>Surat Tugas Pengabdian Masyarakat Dosen Semester Ganjil</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--terkirim">Terkirim</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SK/2026/0142" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SK/2026/0142"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SK/2026/0142"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SK/2026/0142"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-row-keluar>
-                <td class="data-table__no"><span>SK/2026/0141</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">317/UNMA-BAAK/XII/2026</span>
-                    <span class="user-chip__role">07 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>Seluruh Program Studi</span></td>
-                <td class="data-table__td-text"><span>Edaran Jadwal Ujian Akhir Semester Ganjil 2026/2027</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--terkirim">Terkirim</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SK/2026/0141" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SK/2026/0141"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SK/2026/0141"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SK/2026/0141"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-row-keluar>
-                <td class="data-table__no"><span>SK/2026/0140</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">316/UNMA-REK/XII/2026</span>
-                    <span class="user-chip__role">06 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>Kepala LLDIKTI Wilayah IV</span></td>
-                <td class="data-table__td-text"><span>Laporan Pelaksanaan Tri Dharma Perguruan Tinggi Semester Genap</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--disposisi">Menunggu TTD</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SK/2026/0140" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SK/2026/0140"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SK/2026/0140"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SK/2026/0140"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-row-keluar>
-                <td class="data-table__no"><span>SK/2026/0139</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">315/UNMA-LPPM/XII/2026</span>
-                    <span class="user-chip__role">05 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>Pemkab Majalengka</span></td>
-                <td class="data-table__td-text"><span>Permohonan Izin Lokasi Kuliah Kerja Nyata Mahasiswa 2027</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--terkirim">Terkirim</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SK/2026/0139" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SK/2026/0139"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SK/2026/0139"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SK/2026/0139"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr data-row-keluar>
-                <td class="data-table__no"><span>SK/2026/0138</span></td>
-                <td class="data-table__td">
-                  <div class="stack-xs">
-                    <span class="text-mono">314/UNMA-BAU/XII/2026</span>
-                    <span class="user-chip__role">04 Des 2026</span>
-                  </div>
-                </td>
-                <td class="data-table__td-muted"><span>Biro Keuangan UNMA</span></td>
-                <td class="data-table__td-text"><span>Pengajuan Pemeliharaan Sarana Prasarana Gedung Rektorat</span></td>
-                <td class="data-table__td">
-                  <span class="badge badge--selesai">Diarsipkan</span>
-                </td>
-                <td class="data-table__td-end">
-                  <div class="row-actions">
-                    <button type="button" aria-label="Edit surat SK/2026/0138" class="action-edit">
-                      <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
-                      <span>Edit</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Hapus surat SK/2026/0138"
-                            class="action-delete">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">delete</span>
-                      <span>Hapus</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Print surat SK/2026/0138"
-                            class="action-print">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">print</span>
-                      <span>Print</span>
-                    </button>
-                    <button type="button"
-                            aria-label="Disposisi surat SK/2026/0138"
-                            class="action-disposisi">
-                      <span class="material-symbols-outlined icon-md"
-                            aria-hidden="true">assignment_turned_in</span>
-                      <span>Disposisi</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr id="empty-keluar" class="hidden">
+              <?php foreach ($suratKeluar as $row): [$badgeLabel, $badgeClass] = suratBadgeMeta((string) $row['status']); ?>
+                <tr data-row-keluar>
+                  <td class="data-table__no"><span>SK/<?= (int) $row['no_agenda'] ?></span></td>
+                  <td class="data-table__td">
+                    <div class="stack-xs">
+                      <span class="text-mono"><?= e((string) $row['no_surat']) ?></span>
+                      <span class="user-chip__role"><?= e(suratFormatTanggal((string) $row['tgl_surat'])) ?></span>
+                    </div>
+                  </td>
+                  <td class="data-table__td-muted"><span><?= e((string) $row['tujuan']) ?></span></td>
+                  <td class="data-table__td-text"><span><?= e((string) ($row['perihal'] ?? '-')) ?></span></td>
+                  <td class="data-table__td">
+                    <span class="<?= e($badgeClass) ?>"><?= e($badgeLabel) ?></span>
+                  </td>
+                  <td class="data-table__td-end">
+                    <div class="row-actions">
+                      <a href="edit-surat.php?jenis=keluar&amp;id=<?= (int) $row['id'] ?>"
+                         aria-label="Edit surat <?= e((string) $row['no_surat']) ?>"
+                         class="action-edit">
+                        <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
+                        <span>Edit</span>
+                      </a>
+                      <form method="POST" action="transaksi-surat.php" onsubmit="return confirm('Yakin ingin menghapus surat keluar ini?');" style="display:inline;">
+                        <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+                        <input type="hidden" name="aksi" value="hapus">
+                        <input type="hidden" name="jenis" value="keluar">
+                        <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
+                        <button type="submit"
+                                aria-label="Hapus surat <?= e((string) $row['no_surat']) ?>"
+                                class="action-delete">
+                          <span class="material-symbols-outlined icon-md" aria-hidden="true">delete</span>
+                          <span>Hapus</span>
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+              <tr id="empty-keluar" class="<?= $totalKeluar === 0 ? '' : 'hidden' ?>">
                 <td colspan="6" class="data-table__empty">
-                  <span>Tidak ada surat keluar yang sesuai dengan pencarian.</span>
+                  <span>Belum ada data surat keluar yang sesuai.</span>
                 </td>
               </tr>
             </tbody>
@@ -633,7 +399,6 @@ $menuAktif = 'transaksi';
           <div class="table-footer__group">
             <span id="pagination-info" class="table-footer__info"><br></span>
             <div class="pager">
-
               <span id="page-indicator" class="pager__current">1</span>
               <button id="btn-next-page"
                       type="button"
