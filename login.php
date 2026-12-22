@@ -130,8 +130,6 @@ $tampilLogoutToast = isset($_GET['logout']) && $_GET['logout'] === '1';
 </head>
 <body>
 
-  <a class="login-back" href="index.php">&larr; Kembali ke Beranda</a>
-
   <?php include __DIR__ . '/includes/login_card.php'; ?>
 
   <p class="login-footer">&copy; <?= date('Y') ?> Fakultas Teknik Universitas Majalengka</p>
