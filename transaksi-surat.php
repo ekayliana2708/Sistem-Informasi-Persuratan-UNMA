@@ -35,7 +35,7 @@ $menuAktif = 'transaksi';
         </div>
 
         <div class="page-header__actions">
-          <a href="profil-staf.php" class="user-chip">
+          <a href="profil_staff.php" class="user-chip">
             <span class="material-symbols-outlined user-chip__icon"
                   aria-hidden="true">account_circle</span>
             <div class="brand-text">

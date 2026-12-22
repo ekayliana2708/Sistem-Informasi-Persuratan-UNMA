@@ -289,7 +289,7 @@ foreach (array_slice($kata, 0, 2) as $k) {
 
             <form id="profile-form"
                   method="post"
-                  action="profil-staf.php"
+                  action="profil_staff.php"
                   novalidate
                   class="form-grid">
               <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
@@ -365,7 +365,7 @@ foreach (array_slice($kata, 0, 2) as $k) {
 
             <form id="password-form"
                   method="post"
-                  action="profil-staf.php"
+                  action="profil_staff.php"
                   novalidate
                   class="form-stack">
               <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
