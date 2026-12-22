@@ -9,11 +9,11 @@
       var isSelected = tab === selectedTab;
       tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       if (isSelected) {
-        tab.classList.add('bg-light-primary', 'text-light-on-primary', 'shadow-sm');
-        tab.classList.remove('bg-light-surface-container-low', 'text-light-on-surface-variant', 'hover:bg-light-surface-container');
+        tab.classList.add('settings-tab-active');
+        tab.classList.remove('settings-tab');
       } else {
-        tab.classList.remove('bg-light-primary', 'text-light-on-primary', 'shadow-sm');
-        tab.classList.add('bg-light-surface-container-low', 'text-light-on-surface-variant', 'hover:bg-light-surface-container');
+        tab.classList.remove('settings-tab-active');
+        tab.classList.add('settings-tab');
       }
     });
 
