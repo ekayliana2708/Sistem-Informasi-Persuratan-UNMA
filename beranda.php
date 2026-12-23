@@ -1,12 +1,99 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/config/koneksi.php';
+require __DIR__ . '/includes/format.php';
 
+$menuAktif = 'beranda';
+$pdo       = getDbConnection();
 $namaDepan = trim(explode(',', $nama)[0]); // tanpa gelar
 
 // Pop-up "Login Berhasil" hanya muncul sekali setelah login
 $tampilToast = !empty($_SESSION['flash_login']);
 unset($_SESSION['flash_login']);
+
+// --- 1. Ringkasan Statistik Kartu ---
+$totalSuratMasuk = (int) $pdo->query('SELECT COUNT(*) FROM tbl_surat_masuk')->fetchColumn();
+$masukHariIni    = (int) $pdo->query(
+    'SELECT COUNT(*) FROM tbl_surat_masuk WHERE tgl_diterima = CURDATE()'
+)->fetchColumn();
+
+$totalSuratKeluar = (int) $pdo->query('SELECT COUNT(*) FROM tbl_surat_keluar')->fetchColumn();
+$keluarBulanIni   = (int) $pdo->query(
+    'SELECT COUNT(*) FROM tbl_surat_keluar
+     WHERE MONTH(tgl_catat) = MONTH(CURDATE()) AND YEAR(tgl_catat) = YEAR(CURDATE())'
+)->fetchColumn();
+
+$disposisiMenunggu = (int) $pdo->query(
+    "SELECT COUNT(*) FROM tbl_disposisi WHERE status_tindak_lanjut <> 'selesai'"
+)->fetchColumn();
+
+$totalSk        = (int) $pdo->query('SELECT COUNT(*) FROM tbl_sk')->fetchColumn();
+$arsipTerindeks = $totalSuratMasuk + $totalSuratKeluar + $totalSk;
+
+// --- 2. Statistik Mingguan Bulan Berjalan (Minggu 1-4) ---
+$namaBulanId = [
+    1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+    5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+    9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+];
+$bulanSekarang = (int) date('n');
+$tahunSekarang = (int) date('Y');
+$labelPeriode  = ($namaBulanId[$bulanSekarang] ?? date('F')) . ' ' . $tahunSekarang;
+
+$weeklyIn  = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
+$weeklyOut = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
+
+$stmtWeekIn = $pdo->prepare(
+    'SELECT LEAST(4, FLOOR((DAY(tgl_diterima) - 1) / 7) + 1) AS minggu, COUNT(*) AS jml
+     FROM tbl_surat_masuk
+     WHERE MONTH(tgl_diterima) = ? AND YEAR(tgl_diterima) = ?
+     GROUP BY minggu'
+);
+$stmtWeekIn->execute([$bulanSekarang, $tahunSekarang]);
+foreach ($stmtWeekIn->fetchAll() as $w) {
+    $weeklyIn[(int) $w['minggu']] = (int) $w['jml'];
+}
+
+$stmtWeekOut = $pdo->prepare(
+    'SELECT LEAST(4, FLOOR((DAY(tgl_catat) - 1) / 7) + 1) AS minggu, COUNT(*) AS jml
+     FROM tbl_surat_keluar
+     WHERE MONTH(tgl_catat) = ? AND YEAR(tgl_catat) = ?
+     GROUP BY minggu'
+);
+$stmtWeekOut->execute([$bulanSekarang, $tahunSekarang]);
+foreach ($stmtWeekOut->fetchAll() as $w) {
+    $weeklyOut[(int) $w['minggu']] = (int) $w['jml'];
+}
+
+$rawMax   = max(max($weeklyIn), max($weeklyOut), 1);
+$chartMax = (int) (ceil($rawMax / 10) * 10);
+$chartMid = (int) ($chartMax / 2);
+$xPoints  = [1 => 110, 2 => 285, 3 => 460, 4 => 635];
+
+$toChartY = static function (int $val) use ($chartMax): int {
+    return (int) round(150 - (($val / $chartMax) * 130));
+};
+
+$pointsIn  = [];
+$pointsOut = [];
+foreach ([1, 2, 3, 4] as $m) {
+    $pointsIn[]  = $xPoints[$m] . ',' . $toChartY($weeklyIn[$m]);
+    $pointsOut[] = $xPoints[$m] . ',' . $toChartY($weeklyOut[$m]);
+}
+
+// --- 3. Agenda Persuratan Terbaru (Gabungan Surat Masuk & Keluar) ---
+$agendaTerbaru = $pdo->query(
+    "(SELECT 'masuk' AS jenis, no_agenda, perihal, asal_surat AS pihak,
+             tgl_diterima AS tanggal, status_surat AS status, created_at
+      FROM tbl_surat_masuk)
+     UNION ALL
+     (SELECT 'keluar' AS jenis, no_agenda, perihal, tujuan AS pihak,
+             tgl_catat AS tanggal, status_keluar AS status, created_at
+      FROM tbl_surat_keluar)
+     ORDER BY tanggal DESC, created_at DESC
+     LIMIT 8"
+)->fetchAll();
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -57,8 +144,8 @@ unset($_SESSION['flash_login']);
             </span>
           </div>
           <div class="stat__bottom">
-            <span class="stat__value">18</span>
-            <span class="stat__note text-primary">+4 hari ini</span>
+            <span class="stat__value"><?= number_format($totalSuratMasuk, 0, ',', '.') ?></span>
+            <span class="stat__note text-primary">+<?= $masukHariIni ?> hari ini</span>
           </div>
         </article>
         <article class="card stat">
@@ -69,8 +156,8 @@ unset($_SESSION['flash_login']);
             </span>
           </div>
           <div class="stat__bottom">
-            <span class="stat__value">142</span>
-            <span class="stat__note text-muted">Bulan ini</span>
+            <span class="stat__value"><?= number_format($totalSuratKeluar, 0, ',', '.') ?></span>
+            <span class="stat__note text-muted"><?= $keluarBulanIni ?> bulan ini</span>
           </div>
         </article>
         <article class="card stat">
@@ -82,7 +169,7 @@ unset($_SESSION['flash_login']);
             </span>
           </div>
           <div class="stat__bottom">
-            <span class="stat__value">7</span>
+            <span class="stat__value"><?= number_format($disposisiMenunggu, 0, ',', '.') ?></span>
             <span class="stat__note text-gold">Menunggu</span>
           </div>
         </article>
@@ -94,8 +181,8 @@ unset($_SESSION['flash_login']);
             </span>
           </div>
           <div class="stat__bottom">
-            <span class="stat__value">2.840</span>
-            <span class="stat__note text-muted">Tahun 2026</span>
+            <span class="stat__value"><?= number_format($arsipTerindeks, 0, ',', '.') ?></span>
+            <span class="stat__note text-muted">Tahun <?= $tahunSekarang ?></span>
           </div>
         </article>
       </section>
@@ -106,7 +193,7 @@ unset($_SESSION['flash_login']);
           <div class="section-head__text">
             <h2 class="section-title">Statistik Surat per Minggu</h2>
             <p class="section-desc">
-              Rekapitulasi mingguan surat masuk dan surat keluar bulan Desember 2026.
+              Rekapitulasi mingguan surat masuk dan surat keluar bulan <?= e($labelPeriode) ?>.
             </p>
           </div>
           <div class="legend">
@@ -130,31 +217,23 @@ unset($_SESSION['flash_login']);
             <line x1="40" y1="85" x2="730" y2="85" class="chart-grid"/>
             <line x1="40" y1="150" x2="730" y2="150" class="chart-base"/>
 
-            <text x="28" y="24" text-anchor="end" class="chart-axis">50</text>
-            <text x="28" y="89" text-anchor="end" class="chart-axis">25</text>
+            <text x="28" y="24" text-anchor="end" class="chart-axis"><?= $chartMax ?></text>
+            <text x="28" y="89" text-anchor="end" class="chart-axis"><?= $chartMid ?></text>
             <text x="28" y="154" text-anchor="end" class="chart-axis">0</text>
 
-            <!-- Surat Masuk: 32, 41, 38, 47 -->
-            <polyline class="chart-line chart-line--in" points="110,67 285,43 460,51 635,28"/>
-            <circle cx="110" cy="67" r="4.5" class="chart-dot--in"/>
-            <text x="110" y="55" text-anchor="middle" class="chart-val chart-val--in">32</text>
-            <circle cx="285" cy="43" r="4.5" class="chart-dot--in"/>
-            <text x="285" y="31" text-anchor="middle" class="chart-val chart-val--in">41</text>
-            <circle cx="460" cy="51" r="4.5" class="chart-dot--in"/>
-            <text x="460" y="39" text-anchor="middle" class="chart-val chart-val--in">38</text>
-            <circle cx="635" cy="28" r="4.5" class="chart-dot--in"/>
-            <text x="635" y="16" text-anchor="middle" class="chart-val chart-val--in">47</text>
+            <!-- Surat Masuk -->
+            <polyline class="chart-line chart-line--in" points="<?= e(implode(' ', $pointsIn)) ?>"/>
+            <?php foreach ([1, 2, 3, 4] as $m): $y = $toChartY($weeklyIn[$m]); ?>
+              <circle cx="<?= $xPoints[$m] ?>" cy="<?= $y ?>" r="4.5" class="chart-dot--in"/>
+              <text x="<?= $xPoints[$m] ?>" y="<?= max(14, $y - 12) ?>" text-anchor="middle" class="chart-val chart-val--in"><?= $weeklyIn[$m] ?></text>
+            <?php endforeach; ?>
 
-            <!-- Surat Keluar: 24, 31, 29, 36 -->
-            <polyline class="chart-line chart-line--out" points="110,88 285,69 460,75 635,56"/>
-            <circle cx="110" cy="88" r="4.5" class="chart-dot--out"/>
-            <text x="110" y="108" text-anchor="middle" class="chart-val chart-val--out">24</text>
-            <circle cx="285" cy="69" r="4.5" class="chart-dot--out"/>
-            <text x="285" y="89" text-anchor="middle" class="chart-val chart-val--out">31</text>
-            <circle cx="460" cy="75" r="4.5" class="chart-dot--out"/>
-            <text x="460" y="95" text-anchor="middle" class="chart-val chart-val--out">29</text>
-            <circle cx="635" cy="56" r="4.5" class="chart-dot--out"/>
-            <text x="635" y="76" text-anchor="middle" class="chart-val chart-val--out">36</text>
+            <!-- Surat Keluar -->
+            <polyline class="chart-line chart-line--out" points="<?= e(implode(' ', $pointsOut)) ?>"/>
+            <?php foreach ([1, 2, 3, 4] as $m): $y = $toChartY($weeklyOut[$m]); ?>
+              <circle cx="<?= $xPoints[$m] ?>" cy="<?= $y ?>" r="4.5" class="chart-dot--out"/>
+              <text x="<?= $xPoints[$m] ?>" y="<?= min(166, $y + 20) ?>" text-anchor="middle" class="chart-val chart-val--out"><?= $weeklyOut[$m] ?></text>
+            <?php endforeach; ?>
 
             <text x="110" y="176" text-anchor="middle" class="chart-xlabel">Minggu 1</text>
             <text x="285" y="176" text-anchor="middle" class="chart-xlabel">Minggu 2</text>
@@ -181,10 +260,10 @@ unset($_SESSION['flash_login']);
                      placeholder="Cari no. agenda / perihal..."
                      class="input input--icon input--search">
             </label>
-            <button type="button" class="btn">
+            <a href="tambah-surat.php" class="btn">
               <span class="material-symbols-outlined icon-md" aria-hidden="true">add</span>
               <span>Catat Surat Baru</span>
-            </button>
+            </a>
           </div>
         </div>
 
@@ -201,41 +280,26 @@ unset($_SESSION['flash_login']);
               </tr>
             </thead>
             <tbody id="agenda-table-body">
-              <tr data-agenda-row>
-                <td class="td-no">SM/2026/0418</td>
-                <td class="td-jenis td-jenis--masuk">Masuk</td>
-                <td class="td-perihal">Undangan Rapat Koordinasi LLDIKTI Wilayah IV</td>
-                <td class="td-pihak">LLDIKTI Wilayah IV</td>
-                <td class="td-tgl">08 Des 2026</td>
-                <td><span class="badge badge--disposisi">Disposisi</span></td>
-              </tr>
-              <tr data-agenda-row>
-                <td class="td-no">SK/2026/0142</td>
-                <td class="td-jenis td-jenis--keluar">Keluar</td>
-                <td class="td-perihal">Surat Tugas Pengabdian Masyarakat Fakultas Teknik</td>
-                <td class="td-pihak">Dekanat Fakultas Teknik</td>
-                <td class="td-tgl">08 Des 2026</td>
-                <td><span class="badge badge--terkirim">Terkirim</span></td>
-              </tr>
-              <tr data-agenda-row>
-                <td class="td-no">SM/2026/0417</td>
-                <td class="td-jenis td-jenis--masuk">Masuk</td>
-                <td class="td-perihal">Permohonan Magang Mahasiswa Pemkab Majalengka</td>
-                <td class="td-pihak">Bappedalitbang Majalengka</td>
-                <td class="td-tgl">07 Des 2026</td>
-                <td><span class="badge badge--selesai">Selesai</span></td>
-              </tr>
-              <tr data-agenda-row>
-                <td class="td-no">SK/2026/0141</td>
-                <td class="td-jenis td-jenis--keluar">Keluar</td>
-                <td class="td-perihal">Edaran Jadwal Ujian Akhir Semester Ganjil</td>
-                <td class="td-pihak">Seluruh Program Studi</td>
-                <td class="td-tgl">07 Des 2026</td>
-                <td><span class="badge badge--terkirim">Terkirim</span></td>
-              </tr>
-              <tr id="agenda-empty-row" class="hidden">
+              <?php foreach ($agendaTerbaru as $row): ?>
+                <?php
+                  $isMasuk = $row['jenis'] === 'masuk';
+                  $prefix  = $isMasuk ? 'SM/' : 'SK/';
+                  [$badgeLabel, $badgeClass] = statusBadgeMeta((string) $row['status']);
+                ?>
+                <tr data-agenda-row>
+                  <td class="td-no"><?= e($prefix . $row['no_agenda']) ?></td>
+                  <td class="td-jenis <?= $isMasuk ? 'td-jenis--masuk' : 'td-jenis--keluar' ?>"><?= $isMasuk ? 'Masuk' : 'Keluar' ?></td>
+                  <td class="td-perihal"><?= e((string) ($row['perihal'] ?? '-')) ?></td>
+                  <td class="td-pihak"><?= e((string) $row['pihak']) ?></td>
+                  <td class="td-tgl"><?= e(formatTanggal((string) $row['tanggal'])) ?></td>
+                  <td><span class="<?= e($badgeClass) ?>"><?= e($badgeLabel) ?></span></td>
+                </tr>
+              <?php endforeach; ?>
+              <tr id="agenda-empty-row" class="<?= count($agendaTerbaru) === 0 ? '' : 'hidden' ?>">
                 <td colspan="6" class="td-empty">
-                  Tidak ada surat yang cocok dengan nomor agenda atau perihal tersebut.
+                  <?= count($agendaTerbaru) === 0
+                      ? 'Belum ada data surat yang tercatat.'
+                      : 'Tidak ada surat yang cocok dengan nomor agenda atau perihal tersebut.' ?>
                 </td>
               </tr>
             </tbody>
