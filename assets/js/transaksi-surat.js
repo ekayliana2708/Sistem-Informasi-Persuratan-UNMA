@@ -5,6 +5,7 @@
   var panelKeluar = document.getElementById('panel-keluar');
   var searchInput = document.getElementById('transaksi-search');
   var btnCatatLabel = document.getElementById('btn-catat-label');
+  var btnCatatLink = document.getElementById('btn-catat-transaksi');
   var perPageSelect = document.getElementById('per-page-select');
   var paginationInfo = document.getElementById('pagination-info');
   var pageIndicator = document.getElementById('page-indicator');
@@ -29,12 +30,14 @@
       panelMasuk.classList.remove('hidden');
       panelKeluar.classList.add('hidden');
       if (btnCatatLabel) btnCatatLabel.textContent = 'Catat Surat Masuk';
+      if (btnCatatLink) btnCatatLink.setAttribute('href', 'tambah-surat.php?jenis=masuk');
     } else {
       tabKeluar.className = 'tab-active';
       tabMasuk.className = 'tab';
       panelKeluar.classList.remove('hidden');
       panelMasuk.classList.add('hidden');
       if (btnCatatLabel) btnCatatLabel.textContent = 'Catat Surat Keluar';
+      if (btnCatatLink) btnCatatLink.setAttribute('href', 'tambah-surat.php?jenis=keluar');
     }
 
     renderRows();

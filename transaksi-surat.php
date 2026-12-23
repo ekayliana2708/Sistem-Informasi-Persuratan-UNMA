@@ -255,7 +255,7 @@ function suratFormatTanggal(string $tgl): string
                      class="search-input">
             </label>
 
-            <a id="btn-catat-transaksi" href="tambah-surat.php" class="btn">
+            <a id="btn-catat-transaksi" href="tambah-surat.php?jenis=masuk" class="btn">
               <span class="material-symbols-outlined icon-md" aria-hidden="true">add</span>
               <span id="btn-catat-label">Catat Surat Masuk</span>
             </a>

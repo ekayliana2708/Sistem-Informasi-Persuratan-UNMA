@@ -10,18 +10,44 @@ $klasifikasi = suratGetKlasifikasi($pdo);
 $csrfToken   = suratCsrfToken();
 $errorMsg    = null;
 
+$jenis   = (($_REQUEST['jenis'] ?? 'masuk') === 'keluar') ? 'keluar' : 'masuk';
+$isMasuk = $jenis === 'masuk';
+
+$labelJudul   = $isMasuk ? 'Tambah Surat Masuk' : 'Tambah Surat Keluar';
+$labelDesc    = $isMasuk
+    ? 'Catat berkas surat masuk baru ke dalam sistem arsip Universitas Majalengka.'
+    : 'Catat berkas surat keluar baru ke dalam sistem arsip Universitas Majalengka.';
+$labelPihak   = $isMasuk ? 'Asal Surat' : 'Tujuan Surat';
+$phPihak      = $isMasuk ? 'Nama instansi pengirim...' : 'Nama instansi tujuan...';
+$labelTglCatat = $isMasuk ? 'Tanggal Diterima' : 'Tanggal Dikirim';
+$opsiStatus   = $isMasuk
+    ? [
+        'diterima'       => 'Diterima',
+        'didisposisikan' => 'Disposisi',
+        'diproses'       => 'Diproses',
+        'selesai'        => 'Selesai',
+        'diarsipkan'     => 'Diarsipkan',
+    ]
+    : [
+        'konsep'               => 'Konsep',
+        'menunggu_persetujuan' => 'Menunggu Persetujuan',
+        'disetujui'            => 'Disetujui',
+        'terkirim'             => 'Terkirim',
+        'diarsipkan'           => 'Diarsipkan',
+    ];
+$defaultStatus = $isMasuk ? 'diterima' : 'konsep';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!suratVerifyCsrf($_POST['csrf_token'] ?? null)) {
         $errorMsg = 'Sesi formulir tidak valid. Silakan muat ulang halaman dan coba lagi.';
     } else {
-        $jenis         = ($_POST['jenis_surat'] ?? 'masuk') === 'keluar' ? 'keluar' : 'masuk';
         $noAgendaRaw   = trim((string) ($_POST['no_agenda'] ?? ''));
         $noAgenda      = ctype_digit($noAgendaRaw) ? (int) $noAgendaRaw : 0;
         $noSurat       = trim((string) ($_POST['no_surat'] ?? ''));
         $idKlasRaw     = (string) ($_POST['id_klasifikasi'] ?? '');
         $idKlasifikasi = ($idKlasRaw !== '' && ctype_digit($idKlasRaw)) ? (int) $idKlasRaw : null;
         $asalTujuan    = trim((string) ($_POST['asal_tujuan'] ?? ''));
-        $statusInput   = (string) ($_POST['status_surat'] ?? 'diterima');
+        $statusInput   = (string) ($_POST['status_surat'] ?? $defaultStatus);
         $status        = suratNormalizeStatus($jenis, $statusInput);
         $tglSurat      = trim((string) ($_POST['tgl_surat'] ?? ''));
         $tglCatat      = trim((string) ($_POST['tgl_diterima'] ?? ''));
@@ -30,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $userId        = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 
         if ($noSurat === '' || $asalTujuan === '' || $tglSurat === '' || $tglCatat === '' || $perihal === '') {
-            $errorMsg = 'No. Surat, Asal/Tujuan, Tanggal Surat, Tanggal Diterima/Dikirim, dan Perihal wajib diisi.';
+            $errorMsg = "No. Surat, {$labelPihak}, Tanggal Surat, {$labelTglCatat}, dan Perihal wajib diisi.";
         } else {
             $subFolder = $jenis === 'masuk' ? 'surat_masuk' : 'surat_keluar';
             $upload    = suratUploadLampiran('lampiran', $subFolder);
@@ -100,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tambah Surat — Universitas Majalengka</title>
+  <title><?= e($labelJudul) ?> — Universitas Majalengka</title>
   <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&family=Geist+Mono:wght@500&family=Outfit:wght@600;700&display=swap"
         rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
@@ -124,10 +150,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <span>Kembali ke Transaksi Surat</span>
           </a>
           <h1 class="page-title">
-            Tambah Surat
+            <?= e($labelJudul) ?>
           </h1>
           <p class="page-desc">
-            Catat berkas surat masuk atau surat keluar baru ke dalam sistem arsip Universitas Majalengka.
+            <?= e($labelDesc) ?>
           </p>
         </div>
 
@@ -150,17 +176,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?= e($errorMsg) ?>
           </div>
         <?php endif; ?>
-        <form id="tambah-surat-form" action="tambah-surat.php" method="POST" enctype="multipart/form-data" class="form-lg">
+        <form id="tambah-surat-form" action="tambah-surat.php?jenis=<?= e($jenis) ?>" method="POST" enctype="multipart/form-data" class="form-lg">
           <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+          <input type="hidden" name="jenis" value="<?= e($jenis) ?>">
           <div class="form-grid-md">
-            <div class="stack-xs">
-              <label for="tambah-jenis-surat" class="field-label">Jenis Surat</label>
-              <select id="tambah-jenis-surat" name="jenis_surat" class="field-select">
-                <option value="masuk" selected>Surat Masuk</option>
-                <option value="keluar">Surat Keluar</option>
-              </select>
-            </div>
-
             <div class="stack-xs">
               <label for="tambah-no-agenda" class="field-label">No. Agenda (opsional, otomatis jika kosong)</label>
               <input id="tambah-no-agenda"
@@ -194,11 +213,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
 
             <div class="stack-xs">
-              <label for="tambah-asal-tujuan" class="field-label">Asal / Tujuan Surat</label>
+              <label for="tambah-asal-tujuan" class="field-label"><?= e($labelPihak) ?></label>
               <input id="tambah-asal-tujuan"
                      name="asal_tujuan"
                      type="text"
-                     placeholder="Nama instansi pengirim atau tujuan..."
+                     placeholder="<?= e($phPihak) ?>"
                      required
                      class="field-input">
             </div>
@@ -206,13 +225,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="stack-xs">
               <label for="tambah-status" class="field-label">Status Surat</label>
               <select id="tambah-status" name="status_surat" class="field-select">
-                <option value="diterima">Diterima</option>
-                <option value="didisposisikan">Disposisi</option>
-                <option value="diproses">Diproses</option>
-                <option value="selesai">Selesai</option>
-                <option value="konsep">Konsep (Surat Keluar)</option>
-                <option value="terkirim">Terkirim (Surat Keluar)</option>
-                <option value="diarsipkan">Diarsipkan</option>
+                <?php foreach ($opsiStatus as $val => $label): ?>
+                  <option value="<?= e($val) ?>"<?= $val === $defaultStatus ? ' selected' : '' ?>><?= e($label) ?></option>
+                <?php endforeach; ?>
               </select>
             </div>
 
@@ -223,7 +238,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div class="stack-xs">
               <label for="tambah-tgl-diterima"
-                     class="field-label">Tanggal Diterima / Dikirim</label>
+                     class="field-label"><?= e($labelTglCatat) ?></label>
               <input id="tambah-tgl-diterima" name="tgl_diterima" type="date" required class="field-date">
             </div>
           </div>
