@@ -39,8 +39,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $username = trim((string) ($_POST['username'] ?? ''));
         $namaU    = trim((string) ($_POST['nama'] ?? ''));
         $nip      = trim((string) ($_POST['nip'] ?? ''));
-        $email    = trim((string) ($_POST['email'] ?? ''));
-        $telepon  = trim((string) ($_POST['telepon'] ?? ''));
         $jabatanU = trim((string) ($_POST['jabatan_unit'] ?? ''));
         $role     = (($_POST['role'] ?? 'petugas') === 'admin') ? 'admin' : 'petugas';
         $isActive = isset($_POST['is_active']) ? 1 : 0;
@@ -55,16 +53,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($aksi === 'tambah_user') {
                     $hash = password_hash($password, PASSWORD_DEFAULT);
                     $stmt = $pdo->prepare(
-                        'INSERT INTO tbl_user (username, email, password, nama, nip, telepon, jabatan_unit, role, is_active)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                        'INSERT INTO tbl_user (username, password, nama, nip, jabatan_unit, role, is_active)
+                         VALUES (?, ?, ?, ?, ?, ?, ?)'
                     );
                     $stmt->execute([
                         $username,
-                        $email !== '' ? $email : null,
                         $hash,
                         $namaU,
                         $nip !== '' ? $nip : null,
-                        $telepon !== '' ? $telepon : null,
                         $jabatanU !== '' ? $jabatanU : null,
                         $role,
                         $isActive,
@@ -75,16 +71,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $hash = password_hash($password, PASSWORD_DEFAULT);
                         $stmt = $pdo->prepare(
                             'UPDATE tbl_user
-                             SET username = ?, email = ?, password = ?, nama = ?, nip = ?, telepon = ?, jabatan_unit = ?, role = ?, is_active = ?
+                             SET username = ?, password = ?, nama = ?, nip = ?, jabatan_unit = ?, role = ?, is_active = ?
                              WHERE id_user = ?'
                         );
                         $stmt->execute([
                             $username,
-                            $email !== '' ? $email : null,
                             $hash,
                             $namaU,
                             $nip !== '' ? $nip : null,
-                            $telepon !== '' ? $telepon : null,
                             $jabatanU !== '' ? $jabatanU : null,
                             $role,
                             $isActive,
@@ -93,15 +87,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     } else {
                         $stmt = $pdo->prepare(
                             'UPDATE tbl_user
-                             SET username = ?, email = ?, nama = ?, nip = ?, telepon = ?, jabatan_unit = ?, role = ?, is_active = ?
+                             SET username = ?, nama = ?, nip = ?, jabatan_unit = ?, role = ?, is_active = ?
                              WHERE id_user = ?'
                         );
                         $stmt->execute([
                             $username,
-                            $email !== '' ? $email : null,
                             $namaU,
                             $nip !== '' ? $nip : null,
-                            $telepon !== '' ? $telepon : null,
                             $jabatanU !== '' ? $jabatanU : null,
                             $role,
                             $isActive,
@@ -129,7 +121,7 @@ unset($_SESSION['flash_peng'], $_SESSION['flash_peng_error']);
 $editUser = null;
 if (isset($_GET['edit']) && ctype_digit((string) $_GET['edit'])) {
     $stmtEdit = $pdo->prepare(
-        'SELECT id_user, username, email, nama, nip, telepon, jabatan_unit, role, is_active
+        'SELECT id_user, username, nama, nip, jabatan_unit, role, is_active
          FROM tbl_user WHERE id_user = ? LIMIT 1'
     );
     $stmtEdit->execute([(int) $_GET['edit']]);
@@ -138,7 +130,7 @@ if (isset($_GET['edit']) && ctype_digit((string) $_GET['edit'])) {
 
 // Daftar pengguna dari database
 $daftarUsers = $pdo->query(
-    'SELECT id_user, username, email, nama, nip, telepon, jabatan_unit, role, is_active
+    'SELECT id_user, username, nama, nip, jabatan_unit, role, is_active
      FROM tbl_user
      ORDER BY id_user ASC'
 )->fetchAll();
@@ -262,16 +254,6 @@ $daftarUsers = $pdo->query(
               <div class="stack-xs">
                 <label for="u-nip" class="field-label">NIP / ID Pegawai</label>
                 <input id="u-nip" name="nip" type="text" value="<?= e((string) ($editUser['nip'] ?? '')) ?>" class="field-input-mono">
-              </div>
-
-              <div class="stack-xs">
-                <label for="u-email" class="field-label">Email</label>
-                <input id="u-email" name="email" type="email" value="<?= e((string) ($editUser['email'] ?? '')) ?>" class="field-input">
-              </div>
-
-              <div class="stack-xs">
-                <label for="u-telepon" class="field-label">Telepon</label>
-                <input id="u-telepon" name="telepon" type="text" value="<?= e((string) ($editUser['telepon'] ?? '')) ?>" class="field-input">
               </div>
 
               <div class="stack-xs">

@@ -13,7 +13,7 @@ $userId = (int) ($_SESSION['user_id'] ?? 0);
 
 // Ambil data pengguna aktif dari database tbl_user
 $stmtUser = $pdo->prepare(
-    'SELECT id_user, username, email, password, nama, nip, telepon, jabatan_unit, role
+    'SELECT id_user, username, password, nama, nip, jabatan_unit, role
      FROM tbl_user
      WHERE id_user = ?
      LIMIT 1'
@@ -33,8 +33,6 @@ $p = [
     'nip'     => (string) ($rowUser['nip'] ?? ''),
     'jabatan' => (string) ($rowUser['jabatan_unit'] ?? ''),
     'unit'    => (string) ($rowUser['jabatan_unit'] ?? ''),
-    'email'   => (string) ($rowUser['email'] ?? ''),
-    'telepon' => (string) ($rowUser['telepon'] ?? ''),
     'role'    => (string) $rowUser['role'],
 ];
 
@@ -53,8 +51,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($aksi === 'profil') {
         $namaBaru = trim((string) ($_POST['nama'] ?? ''));
         $unit     = trim((string) ($_POST['unit'] ?? ''));
-        $email    = trim((string) ($_POST['email'] ?? ''));
-        $telepon  = trim((string) ($_POST['telepon'] ?? ''));
 
         if ($namaBaru === '' || $unit === '') {
             $notif = [
@@ -62,29 +58,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'tipe'  => 'error',
                 'pesan' => 'Nama lengkap dan unit kerja wajib diisi.',
             ];
-        } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $notif = [
-                'aksi'  => 'profil',
-                'tipe'  => 'error',
-                'pesan' => 'Format email dinas tidak valid.',
-            ];
-        } elseif ($telepon !== '' && !preg_match('/^\+?[0-9][0-9\s\-]{7,18}$/', $telepon)) {
-            $notif = [
-                'aksi'  => 'profil',
-                'tipe'  => 'error',
-                'pesan' => 'Nomor telepon tidak valid.',
-            ];
         } else {
             $stmtUpdate = $pdo->prepare(
                 'UPDATE tbl_user
-                 SET nama = ?, jabatan_unit = ?, email = ?, telepon = ?
+                 SET nama = ?, jabatan_unit = ?
                  WHERE id_user = ?'
             );
             $stmtUpdate->execute([
                 $namaBaru,
                 $unit,
-                $email !== '' ? $email : null,
-                $telepon !== '' ? $telepon : null,
                 $userId,
             ]);
 
@@ -96,8 +78,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $p['nama']    = $namaBaru;
             $p['unit']    = $unit;
             $p['jabatan'] = $unit;
-            $p['email']   = $email;
-            $p['telepon'] = $telepon;
 
             $notif = [
                 'aksi'  => 'profil',
@@ -212,14 +192,6 @@ foreach (array_slice($kata, 0, 2) as $k) {
             <span class="info-item__value info-item__value--mono"><?= e($p['nip']) ?></span>
           </div>
           <div class="info-item">
-            <span class="info-item__label">Email Dinas</span>
-            <span class="info-item__value"><?= e($p['email']) ?></span>
-          </div>
-          <div class="info-item">
-            <span class="info-item__label">No. Telepon</span>
-            <span class="info-item__value info-item__value--mono"><?= e($p['telepon']) ?></span>
-          </div>
-          <div class="info-item">
             <span class="info-item__label">Hak Akses</span>
             <span class="info-item__value"><?= e($p['hak_akses']) ?></span>
           </div>
@@ -271,26 +243,6 @@ foreach (array_slice($kata, 0, 2) as $k) {
                        required
                        maxlength="100"
                        value="<?= e($p['unit']) ?>"
-                       class="input">
-              </label>
-
-              <label class="field">
-                <span class="field__label">Email Dinas</span>
-                <input type="email"
-                       name="email"
-                       required
-                       maxlength="120"
-                       value="<?= e($p['email']) ?>"
-                       class="input">
-              </label>
-
-              <label class="field">
-                <span class="field__label">No. Telepon</span>
-                <input type="tel"
-                       name="telepon"
-                       required
-                       maxlength="20"
-                       value="<?= e($p['telepon']) ?>"
                        class="input">
               </label>
 

@@ -20,11 +20,9 @@ DROP TABLE IF EXISTS `tbl_user`;
 CREATE TABLE `tbl_user` (
   `id_user` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `username` VARCHAR(50) NOT NULL,
-  `email` VARCHAR(150) DEFAULT NULL,
   `password` VARCHAR(255) NOT NULL COMMENT 'Simpan hash modern (bcrypt/argon2)',
   `nama` VARCHAR(100) NOT NULL,
   `nip` VARCHAR(30) DEFAULT NULL,
-  `telepon` VARCHAR(30) DEFAULT NULL,
   `jabatan_unit` VARCHAR(100) DEFAULT NULL COMMENT 'Contoh: Staf TU, Operator Persuratan',
   `role` ENUM('admin', 'petugas') NOT NULL DEFAULT 'petugas' COMMENT 'admin: penuh (termasuk kelola user & backup/restore); petugas: manajemen persuratan saja',
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
@@ -35,9 +33,9 @@ CREATE TABLE `tbl_user` (
   UNIQUE KEY `uq_user_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO `tbl_user` (`id_user`, `username`, `email`, `password`, `nama`, `nip`, `jabatan_unit`, `role`, `is_active`) VALUES
-(1, 'admin', 'admin.tu@unma.ac.id', '$2y$10$cojAla7JU1rhkp/T5Un86.EfVOqOGk8nnB0bfVpXCKlJq3pw69eRK', 'Administrator TU', '102222373', 'Bagian Tata Usaha', 'admin', 1),
-(2, 'petugas', 'petugas.tu@unma.ac.id', '$2y$10$qhPH24IRBhZ9j0IJK/vLROB.etbzupAWHM.ndkPx7dKz5H3TjdqHi', 'Petugas Persuratan', '2303498942', 'Bagian Tata Usaha', 'petugas', 1);
+INSERT INTO `tbl_user` (`id_user`, `username`, `password`, `nama`, `nip`, `jabatan_unit`, `role`, `is_active`) VALUES
+(1, 'admin', '$2y$10$cojAla7JU1rhkp/T5Un86.EfVOqOGk8nnB0bfVpXCKlJq3pw69eRK', 'Administrator TU', '102222373', 'Bagian Tata Usaha', 'admin', 1),
+(2, 'petugas', '$2y$10$qhPH24IRBhZ9j0IJK/vLROB.etbzupAWHM.ndkPx7dKz5H3TjdqHi', 'Petugas Persuratan', '2303498942', 'Bagian Tata Usaha', 'petugas', 1);
 
 -- --------------------------------------------------------
 -- 2. Tabel Master Klasifikasi Surat (`tbl_klasifikasi`)
