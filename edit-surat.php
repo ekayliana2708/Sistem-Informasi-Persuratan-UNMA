@@ -318,7 +318,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      type="file"
                      accept=".pdf,.jpg,.jpeg,.png"
                      class="field-file">
-              <span class="file-note">Berkas saat ini: <?= e((string) ($surat['file_berkas'] ?: 'Belum ada lampiran')) ?></span>
+              <?php if (!empty($surat['file_berkas'])): ?>
+                <span class="file-note">
+                  Berkas saat ini: <?= e((string) $surat['file_berkas']) ?> —
+                  <a href="lihat-berkas.php?jenis=<?= e($jenis) ?>&amp;file=<?= urlencode((string) $surat['file_berkas']) ?>" target="_blank" rel="noopener">Lihat</a>
+                  |
+                  <a href="lihat-berkas.php?jenis=<?= e($jenis) ?>&amp;file=<?= urlencode((string) $surat['file_berkas']) ?>&amp;download=1">Unduh</a>
+                </span>
+              <?php else: ?>
+                <span class="file-note">Berkas saat ini: Belum ada lampiran</span>
+              <?php endif; ?>
             </div>
           </div>
 

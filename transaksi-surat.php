@@ -66,13 +66,15 @@ unset($_SESSION['flash_surat'], $_SESSION['flash_surat_error']);
 
 // Ambil data surat masuk & surat keluar dari database
 $suratMasuk = $pdo->query(
-    'SELECT id_surat_masuk AS id, no_agenda, no_surat, asal_surat, perihal, tgl_surat, status_surat AS status
+    'SELECT id_surat_masuk AS id, no_agenda, no_surat, asal_surat, perihal, tgl_surat,
+            file_lampiran AS file_berkas, status_surat AS status
      FROM tbl_surat_masuk
      ORDER BY no_agenda DESC, id_surat_masuk DESC'
 )->fetchAll();
 
 $suratKeluar = $pdo->query(
-    'SELECT id_surat_keluar AS id, no_agenda, no_surat, tujuan, perihal, tgl_surat, status_keluar AS status
+    'SELECT id_surat_keluar AS id, no_agenda, no_surat, tujuan, perihal, tgl_surat,
+            file_arsip AS file_berkas, status_keluar AS status
      FROM tbl_surat_keluar
      ORDER BY no_agenda DESC, id_surat_keluar DESC'
 )->fetchAll();
@@ -292,6 +294,22 @@ function suratFormatTanggal(string $tgl): string
                   </td>
                   <td class="data-table__td-end">
                     <div class="row-actions">
+                      <?php if (!empty($row['file_berkas'])): ?>
+                        <a href="lihat-berkas.php?jenis=masuk&amp;file=<?= urlencode((string) $row['file_berkas']) ?>"
+                           target="_blank"
+                           rel="noopener"
+                           aria-label="Lihat berkas surat <?= e((string) $row['no_surat']) ?>"
+                           class="action-edit">
+                          <span class="material-symbols-outlined icon-md" aria-hidden="true">visibility</span>
+                          <span>Lihat</span>
+                        </a>
+                        <a href="lihat-berkas.php?jenis=masuk&amp;file=<?= urlencode((string) $row['file_berkas']) ?>&amp;download=1"
+                           aria-label="Unduh berkas surat <?= e((string) $row['no_surat']) ?>"
+                           class="action-edit">
+                          <span class="material-symbols-outlined icon-md" aria-hidden="true">download</span>
+                          <span>Unduh</span>
+                        </a>
+                      <?php endif; ?>
                       <a href="edit-surat.php?jenis=masuk&amp;id=<?= (int) $row['id'] ?>"
                          aria-label="Edit surat <?= e((string) $row['no_surat']) ?>"
                          class="action-edit">
@@ -353,6 +371,22 @@ function suratFormatTanggal(string $tgl): string
                   </td>
                   <td class="data-table__td-end">
                     <div class="row-actions">
+                      <?php if (!empty($row['file_berkas'])): ?>
+                        <a href="lihat-berkas.php?jenis=keluar&amp;file=<?= urlencode((string) $row['file_berkas']) ?>"
+                           target="_blank"
+                           rel="noopener"
+                           aria-label="Lihat berkas surat <?= e((string) $row['no_surat']) ?>"
+                           class="action-edit">
+                          <span class="material-symbols-outlined icon-md" aria-hidden="true">visibility</span>
+                          <span>Lihat</span>
+                        </a>
+                        <a href="lihat-berkas.php?jenis=keluar&amp;file=<?= urlencode((string) $row['file_berkas']) ?>&amp;download=1"
+                           aria-label="Unduh berkas surat <?= e((string) $row['no_surat']) ?>"
+                           class="action-edit">
+                          <span class="material-symbols-outlined icon-md" aria-hidden="true">download</span>
+                          <span>Unduh</span>
+                        </a>
+                      <?php endif; ?>
                       <a href="edit-surat.php?jenis=keluar&amp;id=<?= (int) $row['id'] ?>"
                          aria-label="Edit surat <?= e((string) $row['no_surat']) ?>"
                          class="action-edit">

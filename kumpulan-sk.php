@@ -226,7 +226,12 @@ function skFormatTanggal(string $tgl): string
                      accept=".pdf,.jpg,.jpeg,.png"
                      class="field-file">
               <?php if ($editSk && !empty($editSk['file_sk'])): ?>
-                <span class="file-note">Berkas saat ini: <?= e((string) $editSk['file_sk']) ?></span>
+                <span class="file-note">
+                  Berkas saat ini: <?= e((string) $editSk['file_sk']) ?> —
+                  <a href="lihat-berkas.php?jenis=sk&amp;file=<?= urlencode((string) $editSk['file_sk']) ?>" target="_blank" rel="noopener">Lihat</a>
+                  |
+                  <a href="lihat-berkas.php?jenis=sk&amp;file=<?= urlencode((string) $editSk['file_sk']) ?>&amp;download=1">Unduh</a>
+                </span>
               <?php endif; ?>
             </div>
           </div>
@@ -307,6 +312,22 @@ function skFormatTanggal(string $tgl): string
                   <td class="data-table__td-text"><span><?= e((string) $row['perihal']) ?></span></td>
                   <td class="data-table__td-end">
                     <div class="row-actions">
+                      <?php if (!empty($row['file_sk'])): ?>
+                        <a href="lihat-berkas.php?jenis=sk&amp;file=<?= urlencode((string) $row['file_sk']) ?>"
+                           target="_blank"
+                           rel="noopener"
+                           aria-label="Lihat berkas SK <?= e((string) $row['no_sk']) ?>"
+                           class="action-edit-sk">
+                          <span class="material-symbols-outlined icon-md" aria-hidden="true">visibility</span>
+                          <span>Lihat</span>
+                        </a>
+                        <a href="lihat-berkas.php?jenis=sk&amp;file=<?= urlencode((string) $row['file_sk']) ?>&amp;download=1"
+                           aria-label="Unduh berkas SK <?= e((string) $row['no_sk']) ?>"
+                           class="action-edit-sk">
+                          <span class="material-symbols-outlined icon-md" aria-hidden="true">download</span>
+                          <span>Unduh</span>
+                        </a>
+                      <?php endif; ?>
                       <a href="kumpulan-sk.php?edit=<?= (int) $row['id_sk'] ?>"
                          aria-label="Edit SK <?= e((string) $row['no_sk']) ?>"
                          class="action-edit-sk">
