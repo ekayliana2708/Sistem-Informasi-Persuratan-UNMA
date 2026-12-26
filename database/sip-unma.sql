@@ -26,7 +26,6 @@ CREATE TABLE `tbl_user` (
   `jabatan_unit` VARCHAR(100) DEFAULT NULL COMMENT 'Contoh: Staf TU, Operator Persuratan',
   `role` ENUM('admin', 'petugas') NOT NULL DEFAULT 'petugas' COMMENT 'admin: penuh (termasuk kelola user & backup/restore); petugas: manajemen persuratan saja',
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
-  `reset_token` VARCHAR(255) DEFAULT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_user`),
@@ -62,27 +61,7 @@ INSERT INTO `tbl_klasifikasi` (`id_klasifikasi`, `kode`, `nama`, `uraian`, `id_u
 (3, 'KEU', 'Keuangan & Sarana', 'Pengajuan anggaran, bantuan/donasi, dan perlengkapan', 1);
 
 -- --------------------------------------------------------
--- 3. Tabel Pengaturan Aplikasi (`tbl_sett`)
--- --------------------------------------------------------
-DROP TABLE IF EXISTS `tbl_sett`;
-CREATE TABLE `tbl_sett` (
-  `id_sett` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `surat_masuk` TINYINT UNSIGNED NOT NULL DEFAULT 10,
-  `surat_keluar` TINYINT UNSIGNED NOT NULL DEFAULT 10,
-  `referensi` TINYINT UNSIGNED NOT NULL DEFAULT 10,
-  `id_user` INT UNSIGNED DEFAULT NULL,
-  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_sett`),
-  KEY `idx_sett_user` (`id_user`),
-  CONSTRAINT `fk_sett_user` FOREIGN KEY (`id_user`)
-    REFERENCES `tbl_user` (`id_user`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `tbl_sett` (`id_sett`, `surat_masuk`, `surat_keluar`, `referensi`, `id_user`) VALUES
-(1, 10, 10, 10, 1);
-
--- --------------------------------------------------------
--- 4. Tabel Surat Masuk (`tbl_surat_masuk`)
+-- 3. Tabel Surat Masuk (`tbl_surat_masuk`)
 --    no_agenda akan terisi otomatis = COALESCE(MAX(no_agenda), 0) + 1
 --    bila tidak diisi (NULL atau 0) saat INSERT.
 -- --------------------------------------------------------
