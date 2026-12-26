@@ -66,6 +66,7 @@ function rekapFormatTanggal(string $tgl): string
         rel="stylesheet">
   <link rel="stylesheet" href="assets/css/style.css">
   <link rel="stylesheet" href="assets/css/modul-surat.css">
+  <link rel="stylesheet" href="assets/css/print.css">
 </head>
 <body>
   <div class="app">
@@ -194,10 +195,17 @@ function rekapFormatTanggal(string $tgl): string
             </p>
           </div>
 
-          <button id="btn-cetak-rekap" type="button" class="btn-danger" onclick="window.print();">
-            <span class="material-symbols-outlined icon-md" aria-hidden="true">print</span>
-            <span>Cetak Rekap</span>
-          </button>
+          <div class="toolbar__actions">
+            <a href="export-laporan.php?tipe=rekap&amp;jenis=<?= e($jenis) ?>&amp;dari=<?= urlencode($dari) ?>&amp;sampai=<?= urlencode($sampai) ?>"
+               class="btn">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">table_view</span>
+              <span>Ekspor Excel (CSV)</span>
+            </a>
+            <button id="btn-cetak-rekap" type="button" class="btn-danger" onclick="window.print();">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">print</span>
+              <span>Cetak Rekap</span>
+            </button>
+          </div>
         </div>
 
         <div class="table-wrap">
