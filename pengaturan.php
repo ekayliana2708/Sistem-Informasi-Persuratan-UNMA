@@ -4,6 +4,7 @@ require __DIR__ . '/includes/auth.php';
 requireRole('admin');
 require __DIR__ . '/config/koneksi.php';
 require __DIR__ . '/includes/surat_helper.php';
+require __DIR__ . '/includes/backup_helper.php';
 
 $menuAktif = 'pengaturan';
 $pdo       = getDbConnection();
@@ -16,6 +17,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!suratVerifyCsrf($_POST['csrf_token'] ?? null)) {
         $_SESSION['flash_peng_error'] = 'Sesi formulir tidak valid. Silakan muat ulang halaman.';
+    } elseif ($aksi === 'backup_db') {
+        $sqlDump  = backupGenerateSql($pdo, DB_NAME);
+        $fileName = 'backup-sip-unma-' . date('Ymd_His') . '.sql';
+        suratCatatLog($pdo, 'backup_restore', null, 'backup', null, 'Melakukan backup database ' . $fileName, $adminId);
+
+        header('Content-Type: application/sql; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $fileName . '"');
+        header('Content-Length: ' . strlen($sqlDump));
+        echo $sqlDump;
+        exit;
+    } elseif ($aksi === 'restore_db') {
+        if (empty($_FILES['sql_file']) || $_FILES['sql_file']['error'] !== UPLOAD_ERR_OK) {
+            $_SESSION['flash_peng_error'] = 'Silakan pilih file backup .sql yang valid.';
+        } else {
+            $ext = strtolower(pathinfo((string) $_FILES['sql_file']['name'], PATHINFO_EXTENSION));
+            if ($ext !== 'sql') {
+                $_SESSION['flash_peng_error'] = 'File restore harus berformat .sql.';
+            } elseif ((int) $_FILES['sql_file']['size'] > 20 * 1024 * 1024) {
+                $_SESSION['flash_peng_error'] = 'Ukuran file SQL melebihi batas maksimal 20 MB.';
+            } else {
+                $content = file_get_contents((string) $_FILES['sql_file']['tmp_name']);
+                $result  = backupRestoreSql($pdo, $content === false ? '' : $content);
+                if ($result['ok']) {
+                    suratCatatLog($pdo, 'backup_restore', null, 'restore', null, 'Restore database berhasil (' . $result['count'] . ' perintah)', $adminId);
+                    $_SESSION['flash_peng'] = 'Restore database berhasil dijalankan (' . $result['count'] . ' perintah SQL).';
+                } else {
+                    $_SESSION['flash_peng_error'] = $result['error'];
+                }
+            }
+        }
     } elseif ($aksi === 'hapus_user') {
         $idRaw  = (string) ($_POST['id_user'] ?? '');
         $idUser = ctype_digit($idRaw) ? (int) $idRaw : 0;
@@ -389,9 +420,17 @@ $daftarUsers = $pdo->query(
           <div class="stack-xs">
             <h2 class="section-title">Backup Database</h2>
             <p class="page-desc">
-              Ekspor basis data <code>sip-unma</code> dapat dilakukan melalui phpMyAdmin atau perintah <code>mysqldump</code> di Laragon.
+              Unduh seluruh struktur dan data basis data <code><?= e(DB_NAME) ?></code> dalam format <code>.sql</code> untuk penyimpanan cadangan lokal.
             </p>
           </div>
+          <form method="POST" action="pengaturan.php">
+            <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+            <input type="hidden" name="aksi" value="backup_db">
+            <button type="submit" class="btn">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">cloud_download</span>
+              <span>Unduh Backup (.sql)</span>
+            </button>
+          </form>
         </div>
       </section>
 
@@ -401,10 +440,24 @@ $daftarUsers = $pdo->query(
           <div class="stack-xs">
             <h2 class="section-title">Restore Database</h2>
             <p class="page-desc">
-              Untuk keamanan data, proses impor/restore file <code>.sql</code> disarankan dilakukan melalui phpMyAdmin atau MySQL CLI.
+              Unggah file backup <code>.sql</code> untuk memulihkan data. <strong>Perhatian:</strong> tindakan ini akan menimpa tabel yang ada.
             </p>
           </div>
         </div>
+        <form method="POST" action="pengaturan.php" enctype="multipart/form-data" onsubmit="return confirm('Yakin ingin memulihkan database dari file SQL ini? Data saat ini dapat tertimpa.');" class="form-lg" style="margin-top:16px;">
+          <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+          <input type="hidden" name="aksi" value="restore_db">
+          <div class="stack-xs">
+            <label for="sql_file" class="field-label">Pilih File Backup (.sql, maks. 20 MB)</label>
+            <input id="sql_file" name="sql_file" type="file" accept=".sql" required class="field-file">
+          </div>
+          <div class="form-footer">
+            <button type="submit" class="btn-danger">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">settings_backup_restore</span>
+              <span>Jalankan Restore</span>
+            </button>
+          </div>
+        </form>
       </section>
     </main>
 
