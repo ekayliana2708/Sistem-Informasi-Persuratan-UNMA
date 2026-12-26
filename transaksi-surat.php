@@ -387,6 +387,14 @@ function suratFormatTanggal(string $tgl): string
                           <span>Unduh</span>
                         </a>
                       <?php endif; ?>
+                      <a href="cetak-surat-keluar.php?id=<?= (int) $row['id'] ?>"
+                         target="_blank"
+                         rel="noopener"
+                         aria-label="Cetak surat keluar <?= e((string) $row['no_surat']) ?>"
+                         class="action-edit">
+                        <span class="material-symbols-outlined icon-md" aria-hidden="true">print</span>
+                        <span>Print</span>
+                      </a>
                       <a href="edit-surat.php?jenis=keluar&amp;id=<?= (int) $row['id'] ?>"
                          aria-label="Edit surat <?= e((string) $row['no_surat']) ?>"
                          class="action-edit">

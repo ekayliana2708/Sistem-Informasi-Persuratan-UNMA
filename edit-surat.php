@@ -35,7 +35,7 @@ function fetchSuratById(PDO $pdo, string $jenis, int $id): ?array
         $stmt = $pdo->prepare(
             'SELECT id_surat_keluar AS id, no_agenda, no_surat, id_klasifikasi, tujuan AS asal_tujuan,
                     perihal, tgl_surat, tgl_catat, file_arsip AS file_berkas,
-                    status_keluar AS status, keterangan
+                    status_keluar AS status, catatan_arahan, keterangan
              FROM tbl_surat_keluar
              WHERE id_surat_keluar = ?
              LIMIT 1'
@@ -71,6 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tglCatat      = trim((string) ($_POST['tgl_diterima'] ?? ''));
         $perihal       = trim((string) ($_POST['perihal'] ?? ''));
         $keterangan    = trim((string) ($_POST['keterangan'] ?? ''));
+        $catatanArahan = trim((string) ($_POST['catatan_arahan'] ?? ''));
         $userId        = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 
         if ($noSurat === '' || $asalTujuan === '' || $tglSurat === '' || $tglCatat === '' || $perihal === '') {
@@ -113,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'UPDATE tbl_surat_keluar
                          SET no_agenda = ?, no_surat = ?, id_klasifikasi = ?, tujuan = ?,
                              perihal = ?, isi = ?, tgl_surat = ?, tgl_catat = ?,
-                             file_arsip = ?, status_keluar = ?, keterangan = ?
+                             file_arsip = ?, status_keluar = ?, catatan_arahan = ?, keterangan = ?
                          WHERE id_surat_keluar = ?'
                     );
                     $stmt->execute([
@@ -127,6 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $tglCatat,
                         $namaFile,
                         $status,
+                        $catatanArahan !== '' ? $catatanArahan : null,
                         $ketDb,
                         $id,
                     ]);
@@ -299,6 +301,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                       required
                       class="field-textarea-plain"><?= e((string) ($surat['perihal'] ?? '')) ?></textarea>
           </div>
+
+          <?php if ($jenis === 'keluar'): ?>
+          <div class="stack-xs">
+            <label for="edit-catatan-arahan" class="field-label">Catatan Persetujuan / Arahan Distribusi</label>
+            <textarea id="edit-catatan-arahan"
+                      name="catatan_arahan"
+                      rows="2"
+                      class="field-textarea-plain"><?= e((string) ($surat['catatan_arahan'] ?? '')) ?></textarea>
+          </div>
+          <?php endif; ?>
 
           <div class="form-grid-md">
             <div class="stack-xs">

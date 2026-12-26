@@ -1,0 +1,73 @@
+/* assets/css/print.css
+ * Tata letak cetak rapi untuk halaman laporan (Buku Agenda & Rekap Surat).
+ */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt;
+  }
+
+  .sidebar,
+  .page-header__actions,
+  .filter-panel,
+  .toolbar,
+  .banner__close,
+  .btn,
+  .btn-danger,
+  .btn-filter,
+  .row-actions,
+  .table-footer,
+  .form-panel {
+    display: none !important;
+  }
+
+  .app {
+    display: block !important;
+  }
+
+  .main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .card,
+  .panel,
+  .banner {
+    box-shadow: none !important;
+    border: 1px solid #d1d5db !important;
+    border-radius: 0 !important;
+  }
+
+  .data-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9.5pt !important;
+  }
+
+  .data-table th,
+  .data-table td {
+    border: 1px solid #4b5563 !important;
+    padding: 6px 8px !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
+
+  .data-table thead th {
+    background: #f3f4f6 !important;
+    font-weight: 700 !important;
+  }
+
+  .summary-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8px !important;
+    margin-bottom: 12px !important;
+  }
+}

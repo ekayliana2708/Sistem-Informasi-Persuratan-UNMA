@@ -352,6 +352,13 @@ function dispFormatTanggal(?string $tgl): string
                   </td>
                   <td class="data-table__td-end">
                     <div class="row-actions">
+                      <a href="cetak-disposisi.php?id=<?= (int) $row['id_disposisi'] ?>"
+                         target="_blank"
+                         rel="noopener"
+                         class="action-edit">
+                        <span class="material-symbols-outlined icon-md" aria-hidden="true">print</span>
+                        <span>Cetak</span>
+                      </a>
                       <a href="disposisi.php?edit=<?= (int) $row['id_disposisi'] ?>" class="action-edit">
                         <span class="material-symbols-outlined icon-md" aria-hidden="true">edit</span>
                         <span>Edit</span>

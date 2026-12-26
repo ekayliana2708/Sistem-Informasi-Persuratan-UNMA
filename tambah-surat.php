@@ -53,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tglCatat      = trim((string) ($_POST['tgl_diterima'] ?? ''));
         $perihal       = trim((string) ($_POST['perihal'] ?? ''));
         $keterangan    = trim((string) ($_POST['keterangan'] ?? ''));
+        $catatanArahan = trim((string) ($_POST['catatan_arahan'] ?? ''));
         $userId        = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
 
         if ($noSurat === '' || $asalTujuan === '' || $tglSurat === '' || $tglCatat === '' || $perihal === '') {
@@ -92,8 +93,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     $stmt = $pdo->prepare(
                         'INSERT INTO tbl_surat_keluar
-                         (no_agenda, no_surat, id_klasifikasi, tujuan, perihal, isi, tgl_surat, tgl_catat, file_arsip, status_keluar, keterangan, id_user)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                         (no_agenda, no_surat, id_klasifikasi, tujuan, perihal, isi, tgl_surat, tgl_catat, file_arsip, status_keluar, catatan_arahan, keterangan, id_user)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                     );
                     $stmt->execute([
                         $noAgenda,
@@ -106,6 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $tglCatat,
                         $namaFile,
                         $status,
+                        $catatanArahan !== '' ? $catatanArahan : null,
                         $ketDb,
                         $userId,
                     ]);
@@ -252,6 +254,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                       required
                       class="field-textarea"></textarea>
           </div>
+
+          <?php if (!$isMasuk): ?>
+          <div class="stack-xs">
+            <label for="tambah-catatan-arahan" class="field-label">Catatan Persetujuan / Arahan Distribusi</label>
+            <textarea id="tambah-catatan-arahan"
+                      name="catatan_arahan"
+                      rows="2"
+                      placeholder="Opsional: catatan persetujuan atau arahan pengiriman surat keluar..."
+                      class="field-textarea"></textarea>
+          </div>
+          <?php endif; ?>
 
           <div class="form-grid-md">
             <div class="stack-xs">
